@@ -37,7 +37,7 @@ class UserService:
             try:
                 user = self.gitlab_client.get_user(id)
                 users.append(user)
-            except:
+            except:  # noqa E722
                 errors.append(id)
         return users, errors
 

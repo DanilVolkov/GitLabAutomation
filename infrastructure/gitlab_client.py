@@ -32,7 +32,7 @@ class GitLabClient:
 
     def get_user(self, user_id: int):
         try:
-           return self._gl.users.get(user_id)
+            return self._gl.users.get(user_id)
         except GitlabGetError as e:
             logger.error(
                 f'Возникла ошибка при получении пользователя по ID={user_id}: '
@@ -95,7 +95,7 @@ class GitLabClient:
         """
         try:
             user.delete()
-            logger.debug(f"Пользователь {user.username} ({user.id}) удален")
+            logger.debug(f'Пользователь {user.username} ({user.id}) удален')
         except GitlabGetError as e:
             logger.error(
                 f'Возникла ошибка при удалении пользователя '
@@ -117,7 +117,9 @@ class GitLabClient:
         """
         try:
             user.block()
-            logger.debug(f"Пользователь {user.username} ({user.id}) заблокирован")
+            logger.debug(
+                f'Пользователь {user.username} ({user.id}) заблокирован'
+            )
         except GitlabGetError as e:
             logger.error(
                 f'Возникла ошибка при блокировке пользователя '
@@ -137,7 +139,9 @@ class GitLabClient:
         """
         try:
             user.unblock()
-            logger.debug(f"Пользователь {user.username} ({user.id}) разблокирован")
+            logger.debug(
+                f'Пользователь {user.username} ({user.id}) разблокирован'
+            )
         except GitlabGetError as e:
             logger.error(
                 f'Возникла ошибка при разблокировке пользователя '
@@ -145,8 +149,7 @@ class GitLabClient:
             )
         except Exception as e:
             logger.error(
-                f'Возникла ошибка при разблокировке пользователя'
-                f' {user}: {e}'
+                f'Возникла ошибка при разблокировке пользователя {user}: {e}'
             )
 
     def create_group(self, name: str) -> Group:

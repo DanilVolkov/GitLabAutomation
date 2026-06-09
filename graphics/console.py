@@ -1,10 +1,7 @@
 from datetime import datetime
-from unittest import case
 
-from colorama import init, Style, Fore
+from colorama import Fore, Style, init
 from gitlab import GitlabGetError
-from gitlab.v4.objects import User
-from loguru import logger
 
 from services.user_service import UserService, UserState
 
@@ -43,7 +40,7 @@ class ConsoleManager:
     def show_connection_menu(self):
         print()
         print(f'{Style.BRIGHT}Главное меню -> Подключение к gitlab:')
-        print(f'Выбери способ подключения:')
+        print('Выбери способ подключения:')
         print('  1. По токену')
         print('  0. Назад')
         print()
@@ -86,11 +83,13 @@ class ConsoleManager:
             case 6:
                 self._user_service.state = UserState.USERS_UNBLOCK_USER
 
-
     def show_user(self):
         print()
-        print(f'{Style.BRIGHT}Главное меню -> Пользователи -> Получить пользователя:')
-        print(f'Введите ID пользователя:')
+        print(
+            f'{Style.BRIGHT}Главное меню -> Пользователи -> '
+            f'Получить пользователя:'
+        )
+        print('Введите ID пользователя:')
         print('  0. Назад')
         print()
         choice = int(input('> '))
@@ -104,26 +103,40 @@ class ConsoleManager:
         print()
         print(f'{Style.BRIGHT}Информация:')
         print(f'  {Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}{user.id}')
-        print(f'  {Fore.LIGHTBLUE_EX}Username: {Style.RESET_ALL}'
-              f'{user.username}')
+        print(
+            f'  {Fore.LIGHTBLUE_EX}Username: {Style.RESET_ALL}{user.username}'
+        )
         print(f'  {Fore.LIGHTBLUE_EX}State: {Style.RESET_ALL}{user.state}')
         created_at = datetime.fromisoformat(user.created_at)
-        print(f'  {Fore.LIGHTBLUE_EX}Created at: {Style.RESET_ALL}'
-              f'{created_at.strftime('%d.%m.%Y %H:%M:%S')}')
-        last_activity_on = datetime.strptime(
-            user.last_activity_on,
-            '%Y-%m-%d'
-        ).strftime('%d.%m.%Y') if user.last_activity_on else '-'
-        print(f'  {Fore.LIGHTBLUE_EX}Last activity on: {Style.RESET_ALL}'
-              f'{last_activity_on}')
-        print(f'  {Fore.LIGHTBLUE_EX}Highest role: {Style.RESET_ALL}'
-              f'{user.highest_role}')
-        print(f'  {Fore.LIGHTBLUE_EX}Sign in count: {Style.RESET_ALL}'
-              f'{user.sign_in_count}')
+        print(
+            f'  {Fore.LIGHTBLUE_EX}Created at: {Style.RESET_ALL}'
+            f'{created_at.strftime("%d.%m.%Y %H:%M:%S")}'
+        )
+        last_activity_on = (
+            datetime.strptime(user.last_activity_on, '%Y-%m-%d').strftime(
+                '%d.%m.%Y'
+            )
+            if user.last_activity_on
+            else '-'
+        )
+        print(
+            f'  {Fore.LIGHTBLUE_EX}Last activity on: {Style.RESET_ALL}'
+            f'{last_activity_on}'
+        )
+        print(
+            f'  {Fore.LIGHTBLUE_EX}Highest role: {Style.RESET_ALL}'
+            f'{user.highest_role}'
+        )
+        print(
+            f'  {Fore.LIGHTBLUE_EX}Sign in count: {Style.RESET_ALL}'
+            f'{user.sign_in_count}'
+        )
         print(f'  {Fore.LIGHTBLUE_EX}Created by:')
         print(f'    {Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}{user.id}')
-        print(f'    {Fore.LIGHTBLUE_EX}Username: {Style.RESET_ALL}'
-              f'{user.username}')
+        print(
+            f'    {Fore.LIGHTBLUE_EX}Username: {Style.RESET_ALL}'
+            f'{user.username}'
+        )
 
     def show_users(self):
         self._user_service.state = UserState.USERS
@@ -142,19 +155,22 @@ class ConsoleManager:
                 f'  {color}State: {Style.RESET_ALL}{user.state}.'
             )
 
-
     def create_users(self):
         self._user_service.state = UserState.USERS
         print()
-        print(f'{Style.BRIGHT}Главное меню -> Пользователи -> '
-              f'Создать пользователя:')
+        print(
+            f'{Style.BRIGHT}Главное меню -> Пользователи -> '
+            f'Создать пользователя:'
+        )
         print('Введите кол-во пользователей:')
         user_count = int(input('> '))
         print()
         print('Создание пользователей...')
         users = self._user_service.gitlab_client.add_users(user_count)
-        print(f'{Style.BRIGHT}{Fore.LIGHTGREEN_EX}Созданы пользователи '
-              f'({len(users)}):')
+        print(
+            f'{Style.BRIGHT}{Fore.LIGHTGREEN_EX}Созданы пользователи '
+            f'({len(users)}):'
+        )
         for user in users:
             print(
                 f'  {Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}{user.id};'
@@ -170,9 +186,11 @@ class ConsoleManager:
     def _update_users(self, word1, word2, word3, word4, word5, state, func):
         self._user_service.state = UserState.USERS
         print()
-        print(f'{Style.BRIGHT}Главное меню -> Пользователи -> '
-              f'{word1} пользователей:')
-        print(f'Введите ID пользователей через пробел:')
+        print(
+            f'{Style.BRIGHT}Главное меню -> Пользователи -> '
+            f'{word1} пользователей:'
+        )
+        print('Введите ID пользователей через пробел:')
         if self.__user_cache:
             print(f'  -1. {word2} скопированных пользователей')
         print('  0. Назад')
@@ -203,11 +221,15 @@ class ConsoleManager:
 
         success, errors = func(users)
         for user in success:
-            print(f'{Fore.LIGHTGREEN_EX}Пользователь {user.username} '
-                  f'({user.id}) {word4}')
+            print(
+                f'{Fore.LIGHTGREEN_EX}Пользователь {user.username} '
+                f'({user.id}) {word4}'
+            )
         for user, error in errors:
-            print(f'{Fore.RED}  При {word5} пользователя {user.username}'
-                  f' ({user.id}) произошла ошибка: {error}')
+            print(
+                f'{Fore.RED}  При {word5} пользователя {user.username}'
+                f' ({user.id}) произошла ошибка: {error}'
+            )
 
     def delete_users(self):
         self._update_users(
@@ -217,9 +239,8 @@ class ConsoleManager:
             word4='удален',
             word5='удалении',
             state=UserState.USERS_DELETE_USER,
-            func=self._user_service.del_users
+            func=self._user_service.del_users,
         )
-
 
     def block_users(self):
         self._update_users(
@@ -229,7 +250,7 @@ class ConsoleManager:
             word4='заблокирован',
             word5='блокировке',
             state=UserState.USERS_BLOCK_USER,
-            func=self._user_service.block_users
+            func=self._user_service.block_users,
         )
 
     def unblock_users(self):
@@ -240,7 +261,7 @@ class ConsoleManager:
             word4='разблокирован',
             word5='разблокировке',
             state=UserState.USERS_UNBLOCK_USER,
-            func=self._user_service.unblock_users
+            func=self._user_service.unblock_users,
         )
 
     def show_groups_menu(self):
@@ -306,4 +327,3 @@ class ConsoleManager:
                 print(f'{Fore.RED}Ошибка: {e.error_message}')
             except Exception as e:
                 print(f'{Fore.RED}Ошибка: {e}')
-

@@ -4,8 +4,9 @@
 Демонстрирует все основные возможности для цветного вывода в консоли
 """
 
-from colorama import init, Fore, Back, Style, AnsiToWin32
 import sys
+
+from colorama import AnsiToWin32, Back, Fore, Style, init
 
 # ============================================================
 # 1. ИНИЦИАЛИЗАЦИЯ
@@ -337,8 +338,8 @@ def demo_spinner():
     print('ЦВЕТНОЙ СПИННЕР')
     print('=' * 50)
 
-    import time
     import itertools
+    import time
 
     spinner = itertools.cycle([
         '⠋',
