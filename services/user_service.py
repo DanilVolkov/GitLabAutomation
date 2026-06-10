@@ -1,5 +1,5 @@
 from gitlab import GitlabGetError
-from gitlab.v4.objects import User
+from gitlab.v4.objects import User, GroupMember
 
 from infrastructure.gitlab_client import GitLabClient
 
@@ -17,50 +17,94 @@ class UserState:
     GROUPS = 3
     GROUPS_CREATE = 31
     GROUPS_DELETE = 32
-    GROUPS_CREATE_SUBGROUP = 33
-    GROUPS_GET_STRUCTURE = 34
-    GROUPS_GET_MEMBERS = 35
-    GROUPS_ADD_MEMBER = 36
-    GROUPS_DELETE_MEMBER = 37
+    GROUPS_GET_STRUCTURE = 33
+    GROUPS_GET_MEMBERS = 34
+    GROUPS_ADD_MEMBER = 35
+    GROUPS_DELETE_MEMBER = 36
     PROJECTS = 4
 
 
 class UserService:
     def __init__(self, gitlab_client: GitLabClient):
-        self.gitlab_client = gitlab_client
+        self._gitlab_client = gitlab_client
         self.state = UserState.MAIN_MENU
+        self.__user_cache = None
 
-    def get_users_from_ids(self, ids: list[int]):
-        users = []
-        errors = []
-        for id in ids:
-            try:
-                user = self.gitlab_client.get_user(id)
-                users.append(user)
-            except:  # noqa E722
-                errors.append(id)
-        return users, errors
+    def cache_users(self, *users: list[User]):
+        """Кеширует пользователей."""
+        self.__user_cache = users
+
+    def get_cache_users(self):
+        """Достает пользователей из кеша"""
+        return self.__user_cache
 
     @staticmethod
-    def _update_users(users, func):
-        success = []
-        errors = []
+    def _get_error_message(error) -> str:
+        if isinstance(error, GitlabGetError):
+            return error.error_message
+        return str(error)
+
+    def connect_to_gitlab(self):
+        self._gitlab_client.connect()
+
+    def get_users(self, *ids):
+        """Возвращает список словарей с пользователем или его id и ошибкой.
+        Если не указать ID пользователей - возвращает список со всеми
+        пользователями.
+        """
+        if not ids:
+            return self._gitlab_client.get_users()
+
+        users = []
+
+        for id in ids:
+            try:
+                user = self._gitlab_client.get_user(id)
+                users.append({'user': user, 'error': None})
+            except Exception as e:
+                e_msg = self._get_error_message(e)
+                users.append({'user': id, 'error': e_msg})
+        return users
+
+    def create_users(self, count_users: int) -> list[User]:
+        """Создает пользователей в определенном количестве."""
+        return self._gitlab_client.create_users(count_users)
+
+    def _update_users(self, users, func):
+        results = []
         for user in users:
             try:
                 func(user)
-                success.append(user)
+                results.append({'user': user, 'error': None})
             except Exception as e:
-                error = e
-                if isinstance(e, GitlabGetError):
-                    error = e.error_message
-                errors.append((user, error))
-        return success, errors
+                e_msg = self._get_error_message(e)
+                users.append({'user': id, 'error': e_msg})
+        return results
 
-    def del_users(self, users: list[User]):
-        return self._update_users(users, self.gitlab_client.del_user)
+    def del_users(self, users: list[User | str]):
+        return self._update_users(users, self._gitlab_client.del_user)
 
     def block_users(self, users: list[User]):
-        return self._update_users(users, self.gitlab_client.block_user)
+        return self._update_users(users, self._gitlab_client.block_user)
 
     def unblock_users(self, users: list[User]):
-        return self._update_users(users, self.gitlab_client.unblock_user)
+        return self._update_users(users, self._gitlab_client.unblock_user)
+
+    def get_group_structure(self):
+        return self._gitlab_client.get_group_structure()
+
+    def _update_members(self, group_id, users, func):
+        results = []
+        for user in users:
+            try:
+                func(group_id, user)
+                results.append({'user': user, 'error': None})
+            except Exception as e:
+                e_msg = self._get_error_message(e)
+                users.append({'user': id, 'error': e_msg})
+        return results
+
+    def add_members(self, group_id, users: list[User]):
+        return self._update_members(group_id, users, self._gitlab_client.add_member_in_group)
+
+

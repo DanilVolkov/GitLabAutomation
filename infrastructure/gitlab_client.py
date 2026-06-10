@@ -53,7 +53,7 @@ class GitLabClient:
         users = self.get_users()
         return max(map(lambda x: x.id, users))
 
-    def add_user(self, name: str, username: str, email: str, password: str):
+    def create_user(self, name: str, username: str, email: str, password: str):
         user = self._gl.users.create({
             'name': name,
             'username': username,
@@ -67,12 +67,12 @@ class GitLabClient:
         logger.debug(f'Добавлен пользователь: {username}')
         return user
 
-    def add_users(self, count_users: int):
+    def create_users(self, count_users: int):
         max_user_id = self._get_max_user_id()
         users = []
         for i in range(max_user_id + 1, max_user_id + 1 + count_users):
             try:
-                user = self.add_user(
+                user = self.create_user(
                     name=f'User {i}',
                     username=f'user_{i}',
                     email=f'user_{i}@{self._domain}',
@@ -86,15 +86,14 @@ class GitLabClient:
                 )
         return users
 
-    @staticmethod
-    def del_user(user: User):
+    def del_user(self, user: User):
         """Удаляет пользователя.
 
         Args:
             user: Объект User.
         """
         try:
-            user.delete()
+            self._gl.users.delete(user.id)
             logger.debug(f'Пользователь {user.username} ({user.id}) удален')
         except GitlabGetError as e:
             logger.error(
@@ -108,15 +107,14 @@ class GitLabClient:
             )
             raise
 
-    @staticmethod
-    def block_user(user):
+    def block_user(self, user: User):
         """Блокирует пользователя.
 
         Args:
             user: Объект User.
         """
         try:
-            user.block()
+            self._gl.users.block(user.id)
             logger.debug(
                 f'Пользователь {user.username} ({user.id}) заблокирован'
             )
@@ -130,15 +128,14 @@ class GitLabClient:
                 f'Возникла ошибка при блокировке пользователя {user}: {e}'
             )
 
-    @staticmethod
-    def unblock_user(user: User):
+    def unblock_user(self, user: User):
         """Разблокирует пользователя.
 
         Args:
-            user: id пользователя или объект User.
+            user: Объект User.
         """
         try:
-            user.unblock()
+            self._gl.users.unblock(user.id)
             logger.debug(
                 f'Пользователь {user.username} ({user.id}) разблокирован'
             )
@@ -161,7 +158,7 @@ class GitLabClient:
         Returns:
             Созданная группа.
         """
-        group = self._gl.groups.create({'name': name, 'path': name})
+        group = self._gl.groups.create({'name': name, 'path': name.replace(' ', '_').lower()})
         logger.debug(f'Создана группа {group.id}: {group.full_path}')
         return group
 
@@ -179,7 +176,7 @@ class GitLabClient:
         """
         subgroup = self._gl.groups.create({
             'name': name,
-            'path': name,
+            'path': name.replace(' ', '_').lower(),
             'parent_id': parent_group_id,
         })
         logger.debug(f'Создана подгруппа {subgroup.id}: {subgroup.full_path}')
@@ -199,50 +196,52 @@ class GitLabClient:
         """Возвращает словарь со списком групп и их подгрупп."""
         results = {}
         for group in self._gl.groups.list(get_all=True, top_level_only=True):
-            results[group] = []
-            for subgroup in group.subgroups.list(get_all=True):
-                if not (
-                    hasattr(subgroup, 'marked_for_deletion_on')
-                    and subgroup.marked_for_deletion_on is not None
-                ):
-                    results[group].append(subgroup)
+            if not (
+                    hasattr(group, 'marked_for_deletion_on')
+                    and group.marked_for_deletion_on is not None
+            ):
+                results[group] = []
+                for subgroup in group.subgroups.list(get_all=True):
+                    if not (
+                        hasattr(subgroup, 'marked_for_deletion_on')
+                        and subgroup.marked_for_deletion_on is not None
+                    ):
+                        results[group].append(self._gl.groups.get(subgroup.id))
         return results
 
     def get_group_members(self, group_id: int) -> list[GroupMember]:
+        """Возвращает участников группы по ID группы."""
         group = self._gl.groups.get(group_id)
         members = group.members_all.list(get_all=True)
         return members
 
-    def add_member_in_group(self, group_id: int, *args):
+    def add_member_in_group(self, group_id: int, member: User):
         """Добавление пользователя в группу.
 
         Args:
             group_id: ID группы.
-            *args: Список id пользователей или объектов User.
+            member: Объект User.
         """
         group = self._gl.groups.get(group_id)
-        for arg in args:
-            try:
-                if isinstance(arg, int):
-                    arg = self._gl.users.get(arg)
-                group.members.create({
-                    'user_id': arg.id,
-                    'access_level': gitlab.const.AccessLevel.DEVELOPER,
-                })
-                logger.debug(
-                    f"Пользователь '{arg.username}' добавлен в "
-                    f'группу {group.full_path}'
-                )
-            except GitlabGetError as e:
-                logger.error(
-                    f'Возникла ошибка при добавлении в группу '
-                    f'{group.full_path} пользователя {arg}: {e.error_message}'
-                )
-            except Exception as e:
-                logger.error(
-                    f'Возникла ошибка при добавлении в группу '
-                    f'{group.full_path} пользователя {arg}: {e}'
-                )
+        try:
+            group.members.create({
+                'user_id': member.id,
+                'access_level': gitlab.const.AccessLevel.DEVELOPER,
+            })
+            logger.debug(
+                f"Пользователь '{member.username}' добавлен в "
+                f'группу {group.full_path}'
+            )
+        except GitlabGetError as e:
+            logger.error(
+                f'Возникла ошибка при добавлении в группу '
+                f'{group.full_path} пользователя {member}: {e.error_message}'
+            )
+        except Exception as e:
+            logger.error(
+                f'Возникла ошибка при добавлении в группу '
+                f'{group.full_path} пользователя {member}: {e}'
+            )
 
     def del_member_from_group(self, group_id: int, *args):
         """Удаляет пользователя из группы.
