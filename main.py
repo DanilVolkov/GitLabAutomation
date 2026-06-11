@@ -24,7 +24,10 @@ if __name__ == '__main__':
     )
     gitlab_client.connect()  # TODO: удалить
 
-    user_service = UserService(gitlab_client)
+    user_service = UserService(
+        gitlab_client,
+        list(map(int, env('ADMIN_IDS').split(','))),
+    )
     app = ConsoleManager(user_service)
     app.run()
 
