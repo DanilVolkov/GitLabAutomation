@@ -87,7 +87,7 @@ class UserService:
                 results.append({'user': user, 'error': None})
             except Exception as e:
                 e_msg = self._get_error_message(e)
-                results.append({'user': id, 'error': e_msg})
+                results.append({'user': user, 'error': e_msg})
         return results
 
     def del_users(self, users: list[User | str]):
@@ -169,7 +169,9 @@ class UserService:
             results[project] = project_members
         return results
 
-    def _update_group_in_projects(self, group: Group, projects: list[Project], func):
+    def _update_group_in_projects(
+        self, group: Group, projects: list[Project], func
+    ):
         results = []
         for project in projects:
             try:
@@ -181,7 +183,11 @@ class UserService:
         return results
 
     def add_group_in_projects(self, group: Group, projects: list[Project]):
-        return self._update_group_in_projects(group, projects, self._gitlab_client.add_group_in_project)
+        return self._update_group_in_projects(
+            group, projects, self._gitlab_client.add_group_in_project
+        )
 
     def del_group_from_project(self, group: Group, projects: list[Project]):
-        return self._update_group_in_projects(group, projects, self._gitlab_client.del_group_from_project)
+        return self._update_group_in_projects(
+            group, projects, self._gitlab_client.del_group_from_project
+        )

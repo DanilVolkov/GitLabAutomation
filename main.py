@@ -1,9 +1,9 @@
 from environs import Env
 
+from core.user_service import UserService
 from graphics.console import ConsoleManager
 from infrastructure.gitlab_client import GitLabClient
 from infrastructure.logger_client import init_logging
-from services.user_service import UserService
 
 if __name__ == '__main__':
     env = Env()

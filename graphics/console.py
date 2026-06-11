@@ -3,7 +3,7 @@ from datetime import datetime
 from colorama import Fore, Style, init
 from gitlab import GitlabGetError
 
-from services.user_service import UserService, UserState
+from core.user_service import UserService, UserState
 
 
 class ConsoleManager:
@@ -709,7 +709,9 @@ class ConsoleManager:
                         f'{group["group_access_level"]}'
                     )
 
-    def _update_group_in_projects(self, next_state_error, func, word1, word2, word3):
+    def _update_group_in_projects(
+        self, next_state_error, func, word1, word2, word3
+    ):
         print('Введите ID группы:')
         print('  0. Назад')
         group_id = int(input('> '))
@@ -732,7 +734,8 @@ class ConsoleManager:
             return
 
         results = self._user_service.get_projects(
-            *map(int, project_ids.split()))
+            *map(int, project_ids.split())
+        )
         projects = []
         is_error = False
         for result in results:
@@ -752,7 +755,7 @@ class ConsoleManager:
                 print(
                     f"{Fore.RED} При {word1} группы '{group.full_path}' "
                     f"({group.id}) {word2} '{project.name}' ({project.id}) "
-                    f'произошла ошибка: {result['error']}'
+                    f'произошла ошибка: {result["error"]}'
                 )
             else:
                 print(
@@ -773,7 +776,7 @@ class ConsoleManager:
             func=self._user_service.add_group_in_projects,
             word1='добавлении',
             word2='в проект',
-            word3='добавлена'
+            word3='добавлена',
         )
 
     def del_group_from_project(self):
@@ -788,9 +791,8 @@ class ConsoleManager:
             func=self._user_service.del_group_from_project,
             word1='удалении',
             word2='из проекта',
-            word3='удалена'
+            word3='удалена',
         )
-
 
     def run(self):
         while True:
