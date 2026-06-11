@@ -45,7 +45,6 @@ class ConsoleManager:
         print('Выбери способ подключения:')
         print('  1. По токену')
         print('  0. Назад')
-        print()
         choice = int(input('> '))
 
         match choice:
@@ -66,7 +65,6 @@ class ConsoleManager:
         print('  5. Блокировать пользователей')
         print('  6. Разблокировать пользователей')
         print('  0. Назад')
-        print()
         choice = int(input('> '))
 
         match choice:
@@ -97,7 +95,6 @@ class ConsoleManager:
         )
         print('Введите ID пользователя:')
         print('  0. Назад')
-        print()
         user_id = int(input('> '))
 
         if user_id == 0:
@@ -172,7 +169,6 @@ class ConsoleManager:
         )
         print('Введите кол-во пользователей:')
         count_users = int(input('> '))
-        print()
         print(f'{Fore.LIGHTBLACK_EX}Создание пользователей...')
         users = self._user_service.create_users(count_users)
         print(
@@ -210,7 +206,6 @@ class ConsoleManager:
             print(f'  -1. {string_menu}')
         print('  0. Назад')
         users_id = input('> ')
-        print()
         print(f'{Fore.LIGHTBLACK_EX}{download_string}...')
 
         if users_id == '0':
@@ -307,7 +302,6 @@ class ConsoleManager:
         print('  5. Добавить участников')
         print('  6. Удалить участников')
         print('  0. Назад')
-        print()
         choice = int(input('> '))
 
         match choice:
@@ -422,7 +416,14 @@ class ConsoleManager:
         if group_id == 0:
             return
 
-        self._user_service.delete_group(group_id)
+        try:
+            group = self._user_service.get_group(group_id)
+        except:
+            print(f'{Fore.RED}Группы {group_id} не существует')
+            self._user_service.state = UserState.GROUPS_DELETE
+            return
+
+        self._user_service.delete_group(group)
         print(f'{Fore.LIGHTGREEN_EX}Группа удалена')
 
     def show_group_members(self):
@@ -434,6 +435,13 @@ class ConsoleManager:
         group_id = int(input('> '))
 
         if group_id == 0:
+            return
+
+        try:
+            self._user_service.get_group(group_id)
+        except:
+            print(f'{Fore.RED}Группы {group_id} не существует')
+            self._user_service.state = UserState.GROUPS_GET_MEMBERS
             return
 
         members = self._user_service.get_group_members(group_id)
@@ -470,6 +478,13 @@ class ConsoleManager:
         if group_id == 0:
             return
 
+        try:
+            self._user_service.get_group(group_id)
+        except:
+            print(f'{Fore.RED}Группы {group_id} не существует')
+            self._user_service.state = UserState.GROUPS_ADD_MEMBER
+            return
+
         self._update_users(
             string_menu='Добавить скопированных пользователей',
             download_string='Добавление участников',
@@ -492,6 +507,13 @@ class ConsoleManager:
         if group_id == 0:
             return
 
+        try:
+            self._user_service.get_group(group_id)
+        except:
+            print(f'{Fore.RED}Группы {group_id} не существует')
+            self._user_service.state = UserState.GROUPS_DELETE_MEMBER
+            return
+
         self._update_users(
             string_menu='Удалить скопированных пользователей из группы',
             download_string='Удаление участников из группы',
@@ -511,7 +533,6 @@ class ConsoleManager:
         print('  4. Добавить группу в проекты')
         print('  5. Удалить группу из проектов')
         print('  0. Назад')
-        print()
         choice = int(input('> '))
 
         match choice:
@@ -580,7 +601,11 @@ class ConsoleManager:
                         )
                 else:
                     print()
-                    print('  Группы:')
+                    print('  Группы:', end='')
+                    if not values:
+                        print(' -')
+                        continue
+                    print()
                     max_length_group_id = max(
                         map(
                             lambda x: len(str(x['project_group']['group_id'])),
@@ -644,7 +669,6 @@ class ConsoleManager:
         )
         print('Введите ID проекта:')
         print('  0. Назад')
-        print()
         project_id = int(input('> '))
 
         if project_id == 0:
@@ -670,7 +694,11 @@ class ConsoleManager:
                         f'{member.access_level}'
                     )
             else:
-                print('Группы:')
+                print('Группы:', end='')
+                if not values:
+                    print(' -')
+                    continue
+                print()
                 for group in values:
                     print(
                         f'  {Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}'
@@ -680,6 +708,89 @@ class ConsoleManager:
                         f'{Fore.LIGHTBLUE_EX}Access level: {Style.RESET_ALL}'
                         f'{group["group_access_level"]}'
                     )
+
+    def _update_group_in_projects(self, next_state_error, func, word1, word2, word3):
+        print('Введите ID группы:')
+        print('  0. Назад')
+        group_id = int(input('> '))
+
+        if group_id == 0:
+            return
+
+        try:
+            group = self._user_service.get_group(group_id)
+        except:
+            print(f'{Fore.RED}Группы {group_id} не существует')
+            self._user_service.state = next_state_error
+            return
+
+        print('Введите ID проектов через пробел:')
+        print('  0. Назад')
+        project_ids = input('> ')
+
+        if project_ids == '0':
+            return
+
+        results = self._user_service.get_projects(
+            *map(int, project_ids.split()))
+        projects = []
+        is_error = False
+        for result in results:
+            projects.append(result['project'])
+            if result['error']:
+                is_error = True
+                print(f'{Fore.RED}Произошла ошибка: {result["error"]}')
+        if is_error:
+            self._user_service.state = next_state_error
+            return
+
+        results = func(group, projects)
+
+        for result in results:
+            project = result['project']
+            if result['error']:
+                print(
+                    f"{Fore.RED} При {word1} группы '{group.full_path}' "
+                    f"({group.id}) {word2} '{project.name}' ({project.id}) "
+                    f'произошла ошибка: {result['error']}'
+                )
+            else:
+                print(
+                    f"{Fore.LIGHTGREEN_EX}Группа '{group.full_path}' "
+                    f"({group.id}) {word3} {word2} '{project.name}' "
+                    f'({project.id})'
+                )
+
+    def add_group_in_projects(self):
+        self._user_service.state = UserState.PROJECTS
+        print()
+        print(
+            f'{Style.BRIGHT}Главное меню -> Проекты -> '
+            f'Добавить группу в проекты:'
+        )
+        self._update_group_in_projects(
+            next_state_error=UserState.PROJECTS_ADD_GROUP,
+            func=self._user_service.add_group_in_projects,
+            word1='добавлении',
+            word2='в проект',
+            word3='добавлена'
+        )
+
+    def del_group_from_project(self):
+        self._user_service.state = UserState.PROJECTS
+        print()
+        print(
+            f'{Style.BRIGHT}Главное меню -> Проекты -> '
+            f'Удалить группу из проектов:'
+        )
+        self._update_group_in_projects(
+            next_state_error=UserState.PROJECTS_DELETE_GROUP,
+            func=self._user_service.del_group_from_project,
+            word1='удалении',
+            word2='из проекта',
+            word3='удалена'
+        )
+
 
     def run(self):
         while True:
@@ -725,15 +836,16 @@ class ConsoleManager:
                         self.show_project_structure()
                     case UserState.PROJECTS_GET_MEMBERS:
                         self.show_project_members()
+                    case UserState.PROJECTS_ADD_GROUP:
+                        self.add_group_in_projects()
+                    case UserState.PROJECTS_DELETE_GROUP:
+                        self.del_group_from_project()
                     case _:
                         print(f'{Fore.RED}Непонятная команда')
                         self.show_main_menu()
             except GitlabGetError as e:
                 print(f'{Fore.RED}Ошибка: {e.error_message}')
-                raise
             except ValueError as e:
                 print(f'{Fore.RED}Неверный формат ввода: {e}')
-                raise
             except Exception as e:
                 print(f'{Fore.RED}Ошибка: {e}')
-                raise

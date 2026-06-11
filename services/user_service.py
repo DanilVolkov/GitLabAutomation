@@ -29,9 +29,6 @@ class UserState:
     PROJECTS_DELETE_GROUP = 45
 
 
-# TODO: убрать себя из пользователей, которых можно скопировать и вставить.
-#  Блокировать попытки что либо сделать со своей УЗ
-#  Тажке посмотри лог
 class UserService:
     def __init__(self, gitlab_client: GitLabClient, admin_ids: list[int]):
         self._gitlab_client = gitlab_client
@@ -114,8 +111,11 @@ class UserService:
             )
         return self._gitlab_client.create_group(group_name)
 
-    def delete_group(self, group_id: int):
-        self._gitlab_client.delete_group(group_id)
+    def delete_group(self, group: Group):
+        self._gitlab_client.delete_group(group)
+
+    def get_group(self, group_id: int) -> Group:
+        return self._gitlab_client.get_group(group_id)
 
     def get_group_members(self, group_id: int) -> list[GroupMember]:
         return self._gitlab_client.get_group_members(group_id)
@@ -130,8 +130,23 @@ class UserService:
             users, self._gitlab_client.del_member_from_group, group_id
         )
 
-    def get_projects(self) -> list[Project]:
-        return self._gitlab_client.get_projects()
+    def get_projects(self, *ids):
+        """Возвращает список словарей с проектом или его id и ошибкой.
+        Если не указать ID проекта - возвращает список со всеми проектами.
+        """
+        if not ids:
+            return self._gitlab_client.get_projects()
+
+        projects = []
+
+        for id in ids:
+            try:
+                project = self._gitlab_client.get_project(id)
+                projects.append({'project': project, 'error': None})
+            except Exception as e:
+                e_msg = self._get_error_message(e)
+                projects.append({'project': id, 'error': e_msg})
+        return projects
 
     def get_project_members(self, project_id: int) -> dict[str, object]:
         return self._gitlab_client.get_project_members(project_id)
@@ -154,8 +169,19 @@ class UserService:
             results[project] = project_members
         return results
 
-    def add_group_in_project(self, group_id: int, project_id: int):
-        return self._gitlab_client.add_group_in_project(group_id, project_id)
+    def _update_group_in_projects(self, group: Group, projects: list[Project], func):
+        results = []
+        for project in projects:
+            try:
+                func(group, project)
+                results.append({'project': project, 'error': None})
+            except Exception as e:
+                e_msg = self._get_error_message(e)
+                results.append({'project': project, 'error': e_msg})
+        return results
 
-    def del_group_in_project(self, group_id: int, project_id: int):
-        return self._gitlab_client.del_group_from_project(group_id, project_id)
+    def add_group_in_projects(self, group: Group, projects: list[Project]):
+        return self._update_group_in_projects(group, projects, self._gitlab_client.add_group_in_project)
+
+    def del_group_from_project(self, group: Group, projects: list[Project]):
+        return self._update_group_in_projects(group, projects, self._gitlab_client.del_group_from_project)

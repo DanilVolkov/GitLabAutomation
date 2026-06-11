@@ -202,13 +202,13 @@ class GitLabClient:
         logger.debug(f'Создана подгруппа {subgroup.id}: {subgroup.full_path}')
         return subgroup
 
-    def delete_group(self, group_id: int):
+    @staticmethod
+    def delete_group(group: Group):
         """Удаляет группу.
 
         Args:
-            group_id: ID группы.
+            group: Объект группы.
         """
-        group = self._gl.groups.get(group_id)
         group.delete()
         logger.debug(f'Удалена группа {group.id}: {group.full_path}')
 
@@ -292,6 +292,9 @@ class GitLabClient:
             )
             raise
 
+    def get_project(self, project_id: int) -> Project:
+        return self._gl.projects.get(project_id)
+
     def get_projects(self) -> list[Project]:
         """Возвращает список проектов."""
         projects = self._gl.projects.list(get_all=True)
@@ -304,30 +307,56 @@ class GitLabClient:
         groups = project.shared_with_groups
         return {'members': members, 'groups': groups}
 
-    def add_group_in_project(self, group_id: int, project_id: int):
+    @staticmethod
+    def add_group_in_project(group: Group, project: Project):
         """Добавляет группу в проект.
 
         Args:
-            group_id: ID группы.
-            project_id: ID проекта.
+            group: Объект группы.
+            project: Объект проекта.
         """
-        project = self._gl.projects.get(project_id)
-        project.share(group_id, gitlab.const.AccessLevel.DEVELOPER)
-        logger.debug(
-            f'Группа {group_id} добавлена в проект {project.name} '
-            f'({project.id})'
-        )
+        try:
+            project.share(group.id, gitlab.const.AccessLevel.DEVELOPER)
+            logger.debug(
+                f'Группа {group.id} добавлена в проект {project.name} '
+                f'({project.id})'
+            )
+        except GitlabGetError as e:
+            logger.error(
+                f'Возникла ошибка при добавлении группы {group.full_path} '
+                f'в проект {project.name}: {e.error_message}'
+            )
+            raise
+        except Exception as e:
+            logger.error(
+                f'Возникла ошибка при добавлении группы {group.full_path} '
+                f'в проект {project.name}: {e}'
+            )
+            raise
 
-    def del_group_from_project(self, project_id: int, group_id: int):
+    @staticmethod
+    def del_group_from_project(group: Group, project: Project):
         """Удаляет группу из проекта.
 
         Args:
-            project_id: ID проекта.
-            group_id: ID группы.
+            group: Объект группы.
+            project: Объект проекта.
         """
-        project = self._gl.projects.get(project_id)
-        project.unshare(group_id)
-        logger.debug(
-            f'Группа {group_id} удалена из проекта {project.name} '
-            f'({project.id})'
-        )
+        try:
+            project.unshare(group.id)
+            logger.debug(
+                f'Группа {group.id} удалена из проекта {project.name} '
+                f'({project.id})'
+            )
+        except GitlabGetError as e:
+            logger.error(
+                f'Возникла ошибка при удалении группы {group.full_path} '
+                f'из проекта {project.name}: {e.error_message}'
+            )
+            raise
+        except Exception as e:
+            logger.error(
+                f'Возникла ошибка при удалении группы {group.full_path} '
+                f'из проекта {project.name}: {e}'
+            )
+            raise
