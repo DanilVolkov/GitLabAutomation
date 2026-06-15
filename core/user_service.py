@@ -1,6 +1,17 @@
-from gitlab import GitlabGetError
-from gitlab.v4.objects import Group, GroupMember, GroupSubgroup, Project, User
+from datetime import datetime
 
+from gitlab import GitlabError
+from gitlab.v4.objects import User
+
+from core.models import (
+    GroupModel,
+    MemberModel,
+    ProjectGroupModel,
+    ProjectModel,
+    ProjectStructureModel,
+    SubGroupModel,
+    UserModel,
+)
 from infrastructure.gitlab_client import GitLabClient
 
 
@@ -48,146 +59,388 @@ class UserService:
 
     @staticmethod
     def _get_error_message(error) -> str:
-        if isinstance(error, GitlabGetError):
+        if isinstance(error, GitlabError):
             return error.error_message
         return str(error)
 
     def connect_to_gitlab(self):
+        """Выполняет подключение к GitLab"""
         self._gitlab_client.connect()
 
-    def get_users(self, *ids):
-        """Возвращает список словарей с пользователем или его id и ошибкой.
+    @staticmethod
+    def _convert_user_to_user_model(user: User) -> UserModel:
+        return UserModel(
+            id=user.id,
+            username=user.username,
+            state=user.state,
+            created_at=datetime.fromisoformat(user.created_at),
+            last_activity=datetime.strptime(user.last_activity_on, '%Y-%m-%d')
+            if user.last_activity_on
+            else None,
+            highest_role=user.highest_role
+            if hasattr(user, 'highest_role')
+            else None,
+            sign_in_count=user.sign_in_count
+            if hasattr(user, 'sign_in_count')
+            else None,
+        )
+
+    def get_users(self, *ids) -> list[UserModel]:
+        """Возвращает список ID пользователей или ID пользователя и ошибкой.
         Если не указать ID пользователей - возвращает список со всеми
         пользователями.
         """
         if not ids:
-            return self._gitlab_client.get_users()
+            return list(
+                map(
+                    lambda u: self._convert_user_to_user_model(u),
+                    self._gitlab_client.get_users(),
+                )
+            )
 
         users = []
 
-        for id in ids:
+        for user_id in ids:
             try:
-                user = self._gitlab_client.get_user(id)
-                users.append({'user': user, 'error': None})
+                user = self._gitlab_client.get_user(user_id)
+                users.append(self._convert_user_to_user_model(user))
             except Exception as e:
-                e_msg = self._get_error_message(e)
-                users.append({'user': id, 'error': e_msg})
+                error_msg = self._get_error_message(e)
+                users.append(UserModel(id=user_id, error_msg=error_msg))
         return users
 
-    def create_users(self, count_users: int) -> list[User]:
+    def create_users(self, count_users: int) -> list[UserModel]:
         """Создает пользователей в определенном количестве."""
-        return self._gitlab_client.create_users(count_users)
+        return list(
+            map(
+                lambda u: self._convert_user_to_user_model(u),
+                self._gitlab_client.create_users(count_users),
+            )
+        )
 
-    def _update_users(self, users, func, group_id=None):
-        results = []
-        users = list(filter(lambda u: u.id not in self._admin_ids, users))
-        for user in users:
+    def _update_users(
+        self, user_ids: list[int], func, group_id: int = None
+    ) -> list[UserModel]:
+        """Обновляет пользователей.
+
+        Args:
+            user_ids: Список id пользователей для обновления.
+            func: Функция для обновления пользователей.
+            group_id: Если нужно передать в функцию обновления ID группы.
+
+        Returns:
+            Список id пользователей.
+            Если ошибки при обновлении пользователя нет, то возвращает
+            ID пользователя.
+            Если ошибка есть - возвращает ID пользователя с информацией об
+            ошибке.
+        """
+        users = []
+        user_ids = list(
+            filter(lambda user_id: user_id not in self._admin_ids, user_ids)
+        )
+        for user_id in user_ids:
             try:
-                func(user) if group_id is None else func(group_id, user)
-                results.append({'user': user, 'error': None})
+                func(user_id) if group_id is None else func(group_id, user_id)
+                users.append(UserModel(id=user_id))
             except Exception as e:
-                e_msg = self._get_error_message(e)
-                results.append({'user': user, 'error': e_msg})
-        return results
+                error_msg = self._get_error_message(e)
+                users.append(UserModel(id=user_id, error_msg=error_msg))
+        return users
 
-    def del_users(self, users: list[User | str]):
-        return self._update_users(users, self._gitlab_client.del_user)
+    def del_users(self, user_ids: list[int]) -> list[UserModel]:
+        """Удаляет пользователей."""
+        return self._update_users(user_ids, self._gitlab_client.del_user)
 
-    def block_users(self, users: list[User]):
-        return self._update_users(users, self._gitlab_client.block_user)
+    def block_users(self, user_ids: list[int]) -> list[UserModel]:
+        """Блокирует пользователей."""
+        return self._update_users(user_ids, self._gitlab_client.block_user)
 
-    def unblock_users(self, users: list[User]):
-        return self._update_users(users, self._gitlab_client.unblock_user)
+    def unblock_users(self, user_ids: list[int]) -> list[UserModel]:
+        """Активирует пользователей."""
+        return self._update_users(user_ids, self._gitlab_client.unblock_user)
 
-    def get_group_structure(self) -> dict[Group, list[Group]]:
-        return self._gitlab_client.get_group_structure()
+    def get_group_structure(self) -> list[GroupModel]:
+        """Возвращает структуру группы (включая подгруппы).
+        Вложенность подгрупп - 1."""
+        return [
+            GroupModel(
+                id=group.id,
+                name=group.name,
+                full_path=group.full_path,
+                count_members=len(self.get_group_members(group.id)),
+                subgroups=list(
+                    map(
+                        lambda sg: SubGroupModel(
+                            id=sg.id,
+                            name=sg.name,
+                            full_path=sg.full_path,
+                            count_members=len(self.get_group_members(sg.id)),
+                        ),
+                        subgroups,
+                    )
+                ),
+            )
+            for group, subgroups in self._gitlab_client.get_group_structure().items()  # noqa E501
+        ]
 
     def create_group(
         self, group_name: str, parent_group_id: int = None
-    ) -> Group | GroupSubgroup:
+    ) -> GroupModel | SubGroupModel:
+        """Создает группу или подгруппу.
+
+        Args:
+            group_name: Название группы/подгруппы.
+            parent_group_id: ID родительской группы для создания подгруппы.
+
+        Returns:
+            Группа/подгруппа.
+        """
         if parent_group_id:
-            return self._gitlab_client.create_subgroup(
+            subgroup = self._gitlab_client.create_subgroup(
                 group_name, parent_group_id
             )
-        return self._gitlab_client.create_group(group_name)
+            return SubGroupModel(
+                id=subgroup.id,
+                name=subgroup.name,
+                full_path=subgroup.full_path,
+                count_members=len(self.get_group_members(subgroup.id)),
+            )
 
-    def delete_group(self, group: Group):
-        self._gitlab_client.delete_group(group)
-
-    def get_group(self, group_id: int) -> Group:
-        return self._gitlab_client.get_group(group_id)
-
-    def get_group_members(self, group_id: int) -> list[GroupMember]:
-        return self._gitlab_client.get_group_members(group_id)
-
-    def add_members_to_group(self, users: list[User], group_id):
-        return self._update_users(
-            users, self._gitlab_client.add_member_in_group, group_id
+        group = self._gitlab_client.create_group(group_name)
+        return GroupModel(
+            id=group.id,
+            name=group.name,
+            full_path=group.full_path,
+            count_members=len(self.get_group_members(group.id)),
         )
 
-    def del_members_from_group(self, users: list[User], group_id):
-        return self._update_users(
-            users, self._gitlab_client.del_member_from_group, group_id
+    def delete_group(self, group_id: int) -> GroupModel:
+        """Удаляет группу по её ID.
+        Если ошибки при удалении группы нет, то возвращает ID группы.
+        Если ошибка есть - возвращает ID группы с информацией об
+        ошибке."""
+        try:
+            self._gitlab_client.delete_group(group_id)
+            return GroupModel(id=group_id)
+        except Exception as e:
+            error_msg = self._get_error_message(e)
+            return GroupModel(id=group_id, error_msg=error_msg)
+
+    def get_group(self, group_id: int) -> GroupModel:
+        """Возвращает информацию о группе.
+        Если ошибки при получении группы нет, то возвращает ID группы.
+        Если ошибка есть - возвращает ID группы с информацией об
+        ошибке."""
+        try:
+            group = self._gitlab_client.get_group(group_id)
+            return GroupModel(
+                id=group.id,
+                name=group.name,
+                full_path=group.full_path,
+                count_members=len(self.get_group_members(group.id)),
+            )
+        except Exception as e:
+            error_msg = self._get_error_message(e)
+            return GroupModel(id=group_id, error_msg=error_msg)
+
+    def get_group_members(self, group_id: int) -> list[MemberModel]:
+        """Возвращает пользователей группы по её ID"""
+        group_members = self._gitlab_client.get_group_members(group_id)
+        return list(
+            map(
+                lambda gm: MemberModel(
+                    id=gm.id,
+                    username=gm.username,
+                    state=gm.state,
+                    access_level=gm.access_level,
+                ),
+                group_members,
+            )
         )
 
-    def get_projects(self, *ids):
-        """Возвращает список словарей с проектом или его id и ошибкой.
+    def add_members_to_group(
+        self, group_id: int, user_ids: list[int]
+    ) -> list[UserModel]:
+        """Добавляет пользователей в группу.
+
+        Args:
+            group_id: ID группы.
+            user_ids: Список ID пользователей.
+
+        Returns:
+            Список id пользователей.
+            Если ошибки при добавлении пользователя нет, то возвращает
+            ID пользователя.
+            Если ошибка есть - возвращает ID пользователя с информацией об
+            ошибке.
+        """
+        return self._update_users(
+            user_ids, self._gitlab_client.add_member_in_group, group_id
+        )
+
+    def del_members_from_group(
+        self, group_id, user_ids: list[int]
+    ) -> list[UserModel]:
+        """Удаляет пользователей из группы.
+
+        Args:
+            group_id: ID группы.
+            user_ids: Список ID пользователей.
+
+        Returns:
+            Список id пользователей.
+            Если ошибки при удалении пользователя нет, то возвращает
+            ID пользователя.
+            Если ошибка есть - возвращает ID пользователя с информацией об
+            ошибке.
+        """
+        return self._update_users(
+            user_ids, self._gitlab_client.del_member_from_group, group_id
+        )
+
+    def get_projects(self, *ids) -> list[ProjectModel]:
+        """Возвращает список с ID проектов или ID проекта и ошибкой.
         Если не указать ID проекта - возвращает список со всеми проектами.
         """
         if not ids:
-            return self._gitlab_client.get_projects()
+            return list(
+                map(
+                    lambda p: ProjectModel(id=p.id, name=p.name),
+                    self._gitlab_client.get_projects(),
+                )
+            )
 
         projects = []
 
-        for id in ids:
+        for project_id in ids:
             try:
-                project = self._gitlab_client.get_project(id)
-                projects.append({'project': project, 'error': None})
+                project = self._gitlab_client.get_project(project_id)
+                projects.append(ProjectModel(id=project.id, name=project.name))
             except Exception as e:
-                e_msg = self._get_error_message(e)
-                projects.append({'project': id, 'error': e_msg})
+                error_msg = self._get_error_message(e)
+                projects.append(
+                    ProjectModel(id=project_id, error_msg=error_msg)
+                )
         return projects
 
-    def get_project_members(self, project_id: int) -> dict[str, object]:
-        return self._gitlab_client.get_project_members(project_id)
+    def get_project_members(
+        self, project_id: int
+    ) -> dict[str, list[MemberModel | ProjectGroupModel]]:
+        results = {'members': [], 'groups': []}
 
-    def get_projects_structure(self) -> dict[Project, dict[str, list]]:
-        """Возвращает словарь проектов с группами, участниками групп и
-        участниками проекта."""
-        results = {}
+        for key, values in self._gitlab_client.get_project_members(
+            project_id
+        ).items():
+            if key == 'members':
+                results['members'].extend(
+                    MemberModel(
+                        id=member.id,
+                        username=member.username,
+                        state=member.state,
+                        access_level=member.access_level,
+                    )
+                    for member in values
+                )
+            else:
+                results['groups'].extend(
+                    ProjectGroupModel(
+                        id=group['group_id'],
+                        name=group['group_name'],
+                        full_path=group['group_full_path'],
+                        group_access_level=group['group_access_level'],
+                    )
+                    for group in values
+                )
+        return results
+
+    def get_projects_structure(self) -> list[ProjectStructureModel]:
+        """Возвращает список проектов с участниками проекта, группами и
+        участниками групп.
+        """
+        results = []
         for project in self.get_projects():
             project_members = self.get_project_members(project.id)
             project_members['groups'] = list(
                 map(
                     lambda g: {
                         'project_group': g,
-                        'members_group': self.get_group_members(g['group_id']),
+                        'members_group': self.get_group_members(g.id),
                     },
                     project_members['groups'],
                 )
             )
-            results[project] = project_members
+            results.append(
+                ProjectStructureModel(
+                    project=project,
+                    members=project_members['members'],
+                    groups=project_members['groups'],
+                )
+            )
         return results
 
     def _update_group_in_projects(
-        self, group: Group, projects: list[Project], func
-    ):
-        results = []
-        for project in projects:
-            try:
-                func(group, project)
-                results.append({'project': project, 'error': None})
-            except Exception as e:
-                e_msg = self._get_error_message(e)
-                results.append({'project': project, 'error': e_msg})
-        return results
+        self, group_id: int, project_ids: list[int], func
+    ) -> list[ProjectModel]:
+        """Обновляет группы в проекте.
 
-    def add_group_in_projects(self, group: Group, projects: list[Project]):
+        Args:
+            group_id: ID группы.
+            project_ids: ID проектов.
+            func: Функция для обновления.
+
+        Returns:
+            Список id проектов.
+            Если ошибки при обновлении проекта нет, то возвращает ID проекта.
+            Если ошибка есть - возвращает ID проекта с информацией об ошибке.
+        """
+        projects = []
+        for project_id in project_ids:
+            try:
+                func(group_id, project_id)
+                projects.append(ProjectModel(id=project_id))
+            except Exception as e:
+                error_msg = self._get_error_message(e)
+                projects.append(
+                    ProjectModel(id=project_id, error_msg=error_msg)
+                )
+        return projects
+
+    def add_group_in_projects(
+        self, group_id: int, project_ids: list[int]
+    ) -> list[ProjectModel]:
+        """Добавляет группу в проекты.
+
+        Args:
+            group_id: ID группы.
+            project_ids: ID проектов.
+
+        Returns:
+            Список id проектов.
+            Если ошибки при добавлении группы в проект нет, то возвращает ID
+            проекта.
+            Если ошибка есть - возвращает ID проекта с информацией об ошибке.
+        """
         return self._update_group_in_projects(
-            group, projects, self._gitlab_client.add_group_in_project
+            group_id, project_ids, self._gitlab_client.add_group_in_project
         )
 
-    def del_group_from_project(self, group: Group, projects: list[Project]):
+    def del_group_from_project(
+        self, group_id: int, project_ids: list[int]
+    ) -> list[ProjectModel]:
+        """
+
+        Args:
+            group_id: ID группы.
+            project_ids: ID проектов.
+
+        Returns:
+            Список id проектов.
+            Если ошибки при удалении группы из проекта нет, то возвращает ID
+            проекта.
+            Если ошибка есть - возвращает ID проекта с информацией об ошибке.
+
+        """
         return self._update_group_in_projects(
-            group, projects, self._gitlab_client.del_group_from_project
+            group_id, project_ids, self._gitlab_client.del_group_from_project
         )

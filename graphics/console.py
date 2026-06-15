@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from colorama import Fore, Style, init
 from gitlab import GitlabGetError
 
@@ -34,6 +32,7 @@ class ConsoleManager:
             case 4:
                 self._user_service.state = UserState.PROJECTS
             case 5:
+                print('До новых встреч!')
                 exit()
             case _:
                 print(f'{Fore.RED}Непонятная команда')
@@ -101,14 +100,13 @@ class ConsoleManager:
             return
 
         user = self._user_service.get_users(user_id)[0]
-        if user['error']:
+        if user.error_msg:
             print(
                 f'{Fore.RED}При получении пользователя произошла ошибка: '
-                f'{user["error"]}'
+                f'{user.error_msg}'
             )
             self._user_service.state = UserState.USERS_GET_USER
             return
-        user = user['user']
 
         print()
         print(f'{Style.BRIGHT}Информация:')
@@ -117,21 +115,17 @@ class ConsoleManager:
             f'  {Fore.LIGHTBLUE_EX}Username: {Style.RESET_ALL}{user.username}'
         )
         print(f'  {Fore.LIGHTBLUE_EX}State: {Style.RESET_ALL}{user.state}')
-        created_at = datetime.fromisoformat(user.created_at)
         print(
             f'  {Fore.LIGHTBLUE_EX}Created at: {Style.RESET_ALL}'
-            f'{created_at.strftime("%d.%m.%Y %H:%M:%S")}'
-        )
-        last_activity_on = (
-            datetime.strptime(user.last_activity_on, '%Y-%m-%d').strftime(
-                '%d.%m.%Y'
-            )
-            if user.last_activity_on
-            else '-'
+            f'{user.created_at.strftime("%d.%m.%Y %H:%M:%S")}'
         )
         print(
             f'  {Fore.LIGHTBLUE_EX}Last activity on: {Style.RESET_ALL}'
-            f'{last_activity_on}'
+            f'{
+                user.last_activity.strftime("%d.%m.%Y")
+                if user.last_activity
+                else "-"
+            }'
         )
         print(
             f'  {Fore.LIGHTBLUE_EX}Highest role: {Style.RESET_ALL}'
@@ -216,32 +210,25 @@ class ConsoleManager:
                 print(f'{Fore.RED}Нет скопированных пользователей')
                 self._user_service.state = next_state_error
                 return
-            users = self._user_service.get_cache_users()
+            user_ids = list(
+                map(lambda u: u.id, self._user_service.get_cache_users())
+            )
         else:
-            results = self._user_service.get_users(*map(int, users_id.split()))
-            users = []
-            is_error = False
-            for user in results:
-                users.append(user['user'])
-                if user['error']:
-                    is_error = True
-                    print(f'{Fore.RED}Произошла ошибка: {user["error"]}')
-            if is_error:
-                self._user_service.state = next_state_error
-                return
-        results = func(users) if group_id is None else func(users, group_id)
-        for result in results:
-            user = result['user']
-            if result['error']:
+            user_ids = list(map(int, users_id.split()))
+
+        users = (
+            func(user_ids) if group_id is None else func(group_id, user_ids)
+        )
+        for user in users:
+            if user.error_msg:
                 print(
-                    f'{Fore.RED}  При {word_error} пользователя '
-                    f'{user.username}'
-                    f' ({user.id}) произошла ошибка: {user["error"]}'
+                    f'{Fore.RED}При {word_error} пользователя с '
+                    f'ID={user.id} произошла ошибка: {user.error_msg}'
                 )
             else:
                 print(
-                    f'{Fore.LIGHTGREEN_EX}Пользователь {user.username} '
-                    f'({user.id}) {word_success}'
+                    f'{Fore.LIGHTGREEN_EX}Пользователь с ID={user.id} '
+                    f'{word_success}'
                 )
 
     def delete_users(self):
@@ -298,9 +285,9 @@ class ConsoleManager:
         print('  1. Получить структуру групп')
         print('  2. Создать группу/подгруппу')
         print('  3. Удалить группу/подгруппу')
-        print('  4. Получить участников')
-        print('  5. Добавить участников')
-        print('  6. Удалить участников')
+        print('  4. Получить участников группы')
+        print('  5. Добавить участников в группу')
+        print('  6. Удалить участников из группы')
         print('  0. Назад')
         choice = int(input('> '))
 
@@ -333,13 +320,13 @@ class ConsoleManager:
         print(f'{Fore.LIGHTBLACK_EX}Получение структуры групп...')
         groups = self._user_service.get_group_structure()
 
-        max_length_id = max(map(lambda x: len(str(x.id)), groups.keys()))
-        max_length_name = max(map(lambda x: len(x.name), groups.keys()))
+        max_length_id = max(map(lambda g: len(str(g.id)), groups))
+        max_length_name = max(map(lambda g: len(g.name), groups))
 
         subgroups_info = [
             (len(str(subgroup.id)), len(subgroup.name))
-            for subgroups in groups.values()
-            for subgroup in subgroups
+            for group in groups
+            for subgroup in group.subgroups
         ]
         max_subgroup_length_id = max(
             subgroups_info, key=lambda x: x[0], default=(0, 0)
@@ -347,24 +334,26 @@ class ConsoleManager:
         max_subgroup_length_name = max(
             subgroups_info, key=lambda x: x[1], default=(0, 0)
         )[1]
-        for group, subgroups in groups.items():
+        for group in groups:
             print(
-                f'  {Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}'
+                f'{Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}'
                 f'{group.id:<{max_length_id}} | '
                 f'{Fore.LIGHTBLUE_EX}Name: {Style.RESET_ALL}'
                 f'{group.name:<{max_length_name}} | '
                 f'{Fore.LIGHTBLUE_EX}Count members: {Style.RESET_ALL}'
-                f'{len(group.members.list(get_all=True))}'
+                f'{group.count_members}'
             )
-            for subgroup in subgroups:
+            for subgroup in group.subgroups:
                 print(
                     f'    -> {Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}'
                     f'{subgroup.id:<{max_subgroup_length_id}} | '
                     f'{Fore.LIGHTBLUE_EX}Name: {Style.RESET_ALL}'
                     f'{subgroup.name:<{max_subgroup_length_name}} | '
                     f'{Fore.LIGHTBLUE_EX}Count members: {Style.RESET_ALL}'
-                    f'{len(subgroup.members.list(get_all=True))}'
+                    f'{subgroup.count_members}'
                 )
+            if group.subgroups:
+                print()
 
     def create_group(self):
         self._user_service.state = UserState.GROUPS
@@ -416,20 +405,23 @@ class ConsoleManager:
         if group_id == 0:
             return
 
-        try:
-            group = self._user_service.get_group(group_id)
-        except:
-            print(f'{Fore.RED}Группы {group_id} не существует')
+        group = self._user_service.delete_group(group_id)
+        if group.error_msg:
+            print(
+                f'{Fore.RED}При удалении группы с ID={group_id} произошла '
+                f'ошибка: {group.error_msg}'
+            )
             self._user_service.state = UserState.GROUPS_DELETE
-            return
-
-        self._user_service.delete_group(group)
-        print(f'{Fore.LIGHTGREEN_EX}Группа удалена')
+        else:
+            print(f'{Fore.LIGHTGREEN_EX}Группа удалена')
 
     def show_group_members(self):
         self._user_service.state = UserState.GROUPS
         print()
-        print(f'{Style.BRIGHT}Главное меню -> Группы -> Получить участников:')
+        print(
+            f'{Style.BRIGHT}Главное меню -> Группы -> '
+            f'Получить участников группы:'
+        )
         print('Введите id группы:')
         print('  0. Назад')
         group_id = int(input('> '))
@@ -437,10 +429,12 @@ class ConsoleManager:
         if group_id == 0:
             return
 
-        try:
-            self._user_service.get_group(group_id)
-        except:
-            print(f'{Fore.RED}Группы {group_id} не существует')
+        group = self._user_service.get_group(group_id)
+        if group.error_msg:
+            print(
+                f'{Fore.RED}При получении группы {group_id} произошла ошибка: '
+                f'{group.error_msg}'
+            )
             self._user_service.state = UserState.GROUPS_GET_MEMBERS
             return
 
@@ -457,11 +451,7 @@ class ConsoleManager:
         print('Скопировать участников? (1 - да, 0 - нет):')
         choice = int(input('> '))
         if choice == 1:
-            users = map(
-                lambda u: u['user'],
-                self._user_service.get_users(*map(lambda m: m.id, members)),
-            )
-            count_cache_users = self._user_service.cache_users(*users)
+            count_cache_users = self._user_service.cache_users(*members)
             print(
                 f'{Fore.LIGHTGREEN_EX}Кол-во скопированных участников: '
                 f'{count_cache_users}'
@@ -470,7 +460,10 @@ class ConsoleManager:
     def add_members_to_group(self):
         self._user_service.state = UserState.GROUPS
         print()
-        print(f'{Style.BRIGHT}Главное меню -> Группы -> Добавить участников:')
+        print(
+            f'{Style.BRIGHT}Главное меню -> Группы -> '
+            f'Добавить участников в группу:'
+        )
         print('Введите id группы/подгруппы:')
         print('  0. Назад')
         group_id = int(input('> '))
@@ -478,10 +471,12 @@ class ConsoleManager:
         if group_id == 0:
             return
 
-        try:
-            self._user_service.get_group(group_id)
-        except:
-            print(f'{Fore.RED}Группы {group_id} не существует')
+        group = self._user_service.get_group(group_id)
+        if group.error_msg:
+            print(
+                f'{Fore.RED}При добавлении группы {group_id} произошла '
+                f'ошибка: {group.error_msg}'
+            )
             self._user_service.state = UserState.GROUPS_ADD_MEMBER
             return
 
@@ -489,7 +484,7 @@ class ConsoleManager:
             string_menu='Добавить скопированных пользователей',
             download_string='Добавление участников',
             next_state_error=UserState.GROUPS_ADD_MEMBER,
-            word_success='добавлен',
+            word_success='добавлен в группу',
             word_error='добавлении',
             func=self._user_service.add_members_to_group,
             group_id=group_id,
@@ -498,7 +493,10 @@ class ConsoleManager:
     def delete_members_from_group(self):
         self._user_service.state = UserState.GROUPS
         print()
-        print(f'{Style.BRIGHT}Главное меню -> Группы -> Удалить участников:')
+        print(
+            f'{Style.BRIGHT}Главное меню -> Группы -> '
+            f'Удалить участников из группы:'
+        )
         print('Введите id группы/подгруппы:')
         print('  0. Назад')
         group_id = int(input('> '))
@@ -507,10 +505,12 @@ class ConsoleManager:
         if group_id == 0:
             return
 
-        try:
-            self._user_service.get_group(group_id)
-        except:
-            print(f'{Fore.RED}Группы {group_id} не существует')
+        group = self._user_service.get_group(group_id)
+        if group.error_msg:
+            print(
+                f'{Fore.RED}При удалении группы {group_id} произошла ошибка: '
+                f'{group.error_msg}'
+            )
             self._user_service.state = UserState.GROUPS_DELETE_MEMBER
             return
 
@@ -518,7 +518,7 @@ class ConsoleManager:
             string_menu='Удалить скопированных пользователей из группы',
             download_string='Удаление участников из группы',
             next_state_error=UserState.GROUPS_DELETE_MEMBER,
-            word_success='удален',
+            word_success='удален из группы',
             word_error='удалении',
             func=self._user_service.del_members_from_group,
             group_id=group_id,
@@ -577,88 +577,76 @@ class ConsoleManager:
         )
         print(f'{Fore.LIGHTBLACK_EX}Получение структуры проектов...')
         projects_structure = self._user_service.get_projects_structure()
-        for project, info in projects_structure.items():
+        for ps in projects_structure:
             print(
-                f'{Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}{project.id} | '
-                f'{Fore.LIGHTBLUE_EX}Name: {Style.RESET_ALL}{project.name}'
+                f'{Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}{ps.project.id} | '
+                f'{Fore.LIGHTBLUE_EX}Name: {Style.RESET_ALL}{ps.project.name}'
             )
-            for key, values in info.items():
-                if key == 'members':
-                    for member in values:
-                        print('  Участники:')
-                        color = (
-                            Fore.LIGHTBLUE_EX
-                            if member.state == 'active'
-                            else Fore.RED
-                        )
-                        print(
-                            f'    {color}ID: {Style.RESET_ALL}{member.id} | '
-                            f'{color}Username: {Style.RESET_ALL}'
-                            f'{member.username} | '
-                            f'{color}State: {Style.RESET_ALL}{member.state} | '
-                            f'{color}Access level: {Style.RESET_ALL}'
-                            f'{member.access_level}'
-                        )
-                else:
-                    print()
-                    print('  Группы:', end='')
-                    if not values:
-                        print(' -')
-                        continue
-                    print()
-                    max_length_group_id = max(
-                        map(
-                            lambda x: len(str(x['project_group']['group_id'])),
-                            values,
-                        )
-                    )
-                    max_length_group_name = max(
-                        map(
-                            lambda x: len(
-                                str(x['project_group']['group_name'])
-                            ),
-                            values,
-                        )
-                    )
-                    for group_info in values:
-                        group = group_info['project_group']
-                        print(
-                            f'    {Fore.LIGHTGREEN_EX}ID: {Style.RESET_ALL}'
-                            f'{group["group_id"]:<{max_length_group_id}} | '
-                            f'{Fore.LIGHTGREEN_EX}Name: {Style.RESET_ALL}'
-                            f'{group["group_name"]:<{max_length_group_name}}'
-                            f' | {Fore.LIGHTGREEN_EX}Access level: '
-                            f'{Style.RESET_ALL}'
-                            f'{group["group_access_level"]}'
-                        )
-                        max_length_member_id = max(
-                            map(
-                                lambda x: len(str(x.id)),
-                                group_info['members_group'],
-                            )
-                        )
-                        max_length_member_name = max(
-                            map(
-                                lambda x: len(str(x.username)),
-                                group_info['members_group'],
-                            )
-                        )
-                        for member in group_info['members_group']:
-                            color = (
-                                Fore.LIGHTBLUE_EX
-                                if member.state == 'active'
-                                else Fore.RED
-                            )
-                            print(
-                                f'      -> {color}ID: {Style.RESET_ALL}'
-                                f'{member.id:<{max_length_member_id}} | '
-                                f'{color}Username: {Style.RESET_ALL}'
-                                f'{member.username:<{max_length_member_name}}'
-                                f' | {color}State: {Style.RESET_ALL}'
-                                f'{member.state}'
-                            )
-                        print()
+            for member in ps.members:
+                print('  Участники:')
+                color = (
+                    Fore.LIGHTBLUE_EX if member.state == 'active' else Fore.RED
+                )
+                print(
+                    f'    {color}ID: {Style.RESET_ALL}{member.id} | '
+                    f'{color}Username: {Style.RESET_ALL}'
+                    f'{member.username} | '
+                    f'{color}State: {Style.RESET_ALL}{member.state} | '
+                    f'{color}Access level: {Style.RESET_ALL}'
+                    f'{member.access_level}'
+                )
+
+            print('  Группы:', end='')
+            if not ps.groups:
+                print(' -')
+                continue
             print()
+            max_length_id = max(
+                map(lambda g: len(str(g['project_group'].id)), ps.groups)
+            )
+            max_length_name = max(
+                map(lambda g: len(g['project_group'].name), ps.groups)
+            )
+
+            for group in ps.groups:
+                g = group['project_group']
+                print(
+                    f'    {Fore.LIGHTGREEN_EX}ID: {Style.RESET_ALL}'
+                    f'{g.id:<{max_length_id}} | '
+                    f'{Fore.LIGHTGREEN_EX}Name: {Style.RESET_ALL}'
+                    f'{g.name:<{max_length_name}}'
+                    f' | {Fore.LIGHTGREEN_EX}Access level: '
+                    f'{Style.RESET_ALL}'
+                    f'{g.group_access_level}'
+                )
+                members_group = group['members_group']
+                max_length_member_id = max(
+                    map(
+                        lambda x: len(str(x.id)),
+                        members_group,
+                    )
+                )
+                max_length_member_name = max(
+                    map(
+                        lambda x: len(str(x.username)),
+                        members_group,
+                    )
+                )
+                for member in members_group:
+                    color = (
+                        Fore.LIGHTBLUE_EX
+                        if member.state == 'active'
+                        else Fore.RED
+                    )
+                    print(
+                        f'      -> {color}ID: {Style.RESET_ALL}'
+                        f'{member.id:<{max_length_member_id}} | '
+                        f'{color}Username: {Style.RESET_ALL}'
+                        f'{member.username:<{max_length_member_name}}'
+                        f' | {color}State: {Style.RESET_ALL}'
+                        f'{member.state}'
+                    )
+                print()
 
     def show_project_members(self):
         self._user_service.state = UserState.PROJECTS
@@ -674,8 +662,7 @@ class ConsoleManager:
         if project_id == 0:
             return
 
-        members = self._user_service.get_project_members(project_id=project_id)
-        print('')
+        members = self._user_service.get_project_members(project_id)
         for key, values in members.items():
             if key == 'members':
                 print('Участники:')
@@ -702,11 +689,11 @@ class ConsoleManager:
                 for group in values:
                     print(
                         f'  {Fore.LIGHTBLUE_EX}ID: {Style.RESET_ALL}'
-                        f'{group["group_id"]} | '
+                        f'{group.id} | '
                         f'{Fore.LIGHTBLUE_EX}Name: {Style.RESET_ALL}'
-                        f'{group["group_name"]} | '
+                        f'{group.name} | '
                         f'{Fore.LIGHTBLUE_EX}Access level: {Style.RESET_ALL}'
-                        f'{group["group_access_level"]}'
+                        f'{group.group_access_level}'
                     )
 
     def _update_group_in_projects(
@@ -719,10 +706,12 @@ class ConsoleManager:
         if group_id == 0:
             return
 
-        try:
-            group = self._user_service.get_group(group_id)
-        except:
-            print(f'{Fore.RED}Группы {group_id} не существует')
+        group = self._user_service.get_group(group_id)
+        if group.error_msg:
+            print(
+                f'{Fore.RED}При получении группы {group_id} произошла ошибка: '
+                f'{group.error_msg}'
+            )
             self._user_service.state = next_state_error
             return
 
@@ -733,35 +722,19 @@ class ConsoleManager:
         if project_ids == '0':
             return
 
-        results = self._user_service.get_projects(
-            *map(int, project_ids.split())
-        )
-        projects = []
-        is_error = False
-        for result in results:
-            projects.append(result['project'])
-            if result['error']:
-                is_error = True
-                print(f'{Fore.RED}Произошла ошибка: {result["error"]}')
-        if is_error:
-            self._user_service.state = next_state_error
-            return
+        projects = func(group.id, list(map(int, project_ids.split())))
 
-        results = func(group, projects)
-
-        for result in results:
-            project = result['project']
-            if result['error']:
+        for project in projects:
+            if project.error_msg:
                 print(
-                    f"{Fore.RED} При {word1} группы '{group.full_path}' "
-                    f"({group.id}) {word2} '{project.name}' ({project.id}) "
-                    f'произошла ошибка: {result["error"]}'
+                    f"{Fore.RED}При {word1} группы '{group.full_path}' "
+                    f'({group.id}) {word2} с ID={project.id} произошла ошибка:'
+                    f' {project.error_msg}'
                 )
             else:
                 print(
                     f"{Fore.LIGHTGREEN_EX}Группа '{group.full_path}' "
-                    f"({group.id}) {word3} {word2} '{project.name}' "
-                    f'({project.id})'
+                    f'({group.id}) {word3} {word2} c ID={project.id}'
                 )
 
     def add_group_in_projects(self):
