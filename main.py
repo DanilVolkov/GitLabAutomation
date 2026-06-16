@@ -9,7 +9,7 @@ if __name__ == '__main__':
     env = Env()
     env.read_env()
     init_logging(
-        path='logs/log.log',
+        path=env('PATH_LOGS'),
         level=env('LOG_LEVEL'),
         rotation='5 MB',
         encoding='utf-8',
@@ -21,8 +21,9 @@ if __name__ == '__main__':
         env('URL'),
         env('DOMAIN'),
         env('DEFAULT_PASSWORD'),
+        float(env('DELAY'))
     )
-    gitlab_client.connect()  # TODO: удалить
+    gitlab_client.connect()
 
     user_service = UserService(
         gitlab_client,

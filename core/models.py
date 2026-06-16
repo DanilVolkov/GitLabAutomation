@@ -1,8 +1,20 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from colorama import Fore, Style
+
+
 # TODO: реализовать поиск группы и проекта пользователя (после раннера)
 
+@dataclass
+class ColorModel:
+    reset: str = Style.RESET_ALL
+    blue: str = Fore.LIGHTBLUE_EX
+    green: str = Fore.LIGHTGREEN_EX
+    yellow: str = Fore.LIGHTYELLOW_EX
+    grey: str = Fore.LIGHTBLACK_EX
+    red: str = Fore.RED
+    bright: str = Style.BRIGHT
 
 @dataclass
 class BaseModel:
@@ -53,6 +65,11 @@ class ProjectGroupModel(BaseGroupModel):
 @dataclass
 class ProjectModel(BaseModel):
     name: str = None
+    name_with_namespace: str = None
+
+@dataclass
+class UserProjectModel(ProjectModel):
+    forked_from_project: ProjectModel | None = None
 
 
 @dataclass

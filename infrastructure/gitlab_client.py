@@ -1,21 +1,32 @@
+from time import sleep
 from typing import Any
 
 import gitlab
 from gitlab import GitlabAuthenticationError, GitlabError, GitlabGetError
-from gitlab.v4.objects import Group, GroupMember, GroupSubgroup, Project, User
+from gitlab.v4.objects import Group, GroupMember, GroupSubgroup, Project, User, \
+    UserProject
 from loguru import logger
 from requests import ConnectTimeout
 
 
 class GitLabClient:
     def __init__(
-        self, token: str, url: str, domain: str, default_password: str
+        self, token: str, url: str, domain: str, default_password: str, delay: float
     ):
         self._token = token
         self._url = url
         self._domain = domain
         self._default_password = default_password
         self._gl = None
+        self._delay = delay
+
+    @staticmethod
+    def delay(func):
+        def wrapper(self, *args, **kwargs):
+            result = func(self, *args, **kwargs)
+            sleep(self._delay)
+            return result
+        return wrapper
 
     def connect(self):
         """Выполняет соединение с GitLab."""
@@ -32,10 +43,13 @@ class GitLabClient:
                 f'Попытка установить соединение была безуспешной: {e}'
             ) from e
 
+    @delay
     def get_user(self, user_id: int) -> User:
         """Возвращает объект пользователя по его ID."""
         try:
-            return self._gl.users.get(user_id)
+            user = self._gl.users.get(user_id)
+            logger.debug(f'Получен пользователь: {user_id}')
+            return user
         except GitlabError as e:
             logger.error(
                 f'Возникла ошибка при получении пользователя по ID={user_id}: '
@@ -49,6 +63,29 @@ class GitLabClient:
             )
             raise
 
+    # result = self._gl.users.get(user_id)
+    # for k, v in result._attrs.items():
+    #     print(f'{k}: {v}')
+    #
+    # print(result.projects.list(all=True)[0]._attrs)
+    # print(result.projects.list(all=True)[1]._attrs)
+    # print([0]._attrs)
+
+    def get_user_projects(self, user_id: int) -> list[UserProject]:
+        """Возвращает проекты пользователя по его ID."""
+        user = self.get_user(user_id)
+        projects = user.projects.list(get_all=True)
+        logger.debug(f'Получены проекты пользователя: {user_id}')
+        return projects
+
+    def get_user_groups(self, user_id: int) -> list[Group]:
+        """Возвращает группы пользователя по его ID."""
+        user = self.get_user(user_id)
+        groups = user.memberships.list(type='Namespace', get_all=True)
+        groups = list(map(lambda g: self.get_group(g.source_id), groups))
+        logger.debug(f'Получены группы пользователя: {user_id}')
+        return groups
+
     def get_users(self) -> list[User]:
         """Возвращает список пользователей."""
         return self._gl.users.list(get_all=True)
@@ -58,6 +95,7 @@ class GitLabClient:
         users = self.get_users()
         return max(map(lambda x: x.id, users))
 
+    @delay
     def create_user(
         self, name: str, username: str, email: str, password: str
     ) -> User:
@@ -109,6 +147,7 @@ class GitLabClient:
                 raise
         return users
 
+    @delay
     def del_user(self, user_id: int):
         """Удаляет пользователя.
 
@@ -131,6 +170,7 @@ class GitLabClient:
             )
             raise
 
+    @delay
     def block_user(self, user_id: int):
         """Блокирует пользователя.
 
@@ -156,6 +196,7 @@ class GitLabClient:
             )
             raise
 
+    @delay
     def unblock_user(self, user_id: int):
         """Разблокирует пользователя.
 
@@ -181,6 +222,7 @@ class GitLabClient:
             )
             raise
 
+    @delay
     def get_group(self, group_id: int) -> Group:
         """Возвращает информацию о группе по её ID.
 
@@ -191,7 +233,9 @@ class GitLabClient:
             Объект группы.
         """
         try:
-            return self._gl.groups.get(group_id)
+            group = self._gl.groups.get(group_id)
+            logger.debug(f'Получена группа: {group_id}')
+            return group
         except GitlabGetError as e:
             logger.error(
                 f'Возникла ошибка при получении группы с ID={group_id}: {e}'
@@ -258,15 +302,17 @@ class GitLabClient:
                         hasattr(subgroup, 'marked_for_deletion_on')
                         and subgroup.marked_for_deletion_on is not None
                     ):
-                        results[group].append(self._gl.groups.get(subgroup.id))
+                        results[group].append(self.get_group(subgroup.id))
         return results
 
+    @delay
     def get_group_members(self, group_id: int) -> list[GroupMember]:
         """Возвращает участников группы по ID группы."""
-        group = self._gl.groups.get(group_id)
+        group = self.get_group(group_id)
         members = group.members_all.list(get_all=True)
         return members
 
+    @delay
     def add_member_in_group(self, group_id: int, user_id: int):
         """Добавление пользователя в группу.
 
@@ -274,7 +320,7 @@ class GitLabClient:
             group_id: ID группы.
             user_id: ID пользователя.
         """
-        group = self._gl.groups.get(group_id)
+        group = self.get_group(group_id)
         try:
             group.members.create({
                 'user_id': user_id,
@@ -297,6 +343,7 @@ class GitLabClient:
             )
             raise
 
+    @delay
     def del_member_from_group(self, group_id: int, user_id: int):
         """Удаляет пользователя из группы.
 
@@ -304,7 +351,7 @@ class GitLabClient:
             group_id: ID группы.
             user_id: ID пользователя.
         """
-        group = self._gl.groups.get(group_id)
+        group = self.get_group(group_id)
         try:
             group.members.delete(user_id)
             logger.debug(
@@ -324,22 +371,41 @@ class GitLabClient:
             )
             raise
 
+    @delay
     def get_project(self, project_id: int) -> Project:
         """Возвращает проект."""
-        return self._gl.projects.get(project_id)
+        try:
+            project = self._gl.projects.get(project_id)
+            logger.debug(f'Получен проект: {project_id}')
+            return project
+        except GitlabError as e:
+            logger.error(
+                f'Возникла ошибка при получении проекта по ID={project_id}: '
+                f'{e.error_message}'
+            )
+            raise
+        except Exception as e:
+            logger.error(
+                f'Возникла ошибка при получении пользователя по '
+                f'ID={project_id}: {e}'
+            )
+            raise
 
     def get_projects(self) -> list[Project]:
         """Возвращает список проектов."""
         projects = self._gl.projects.list(get_all=True)
+        projects = list(filter(lambda p: p.marked_for_deletion_at is None, projects))
         return projects
 
+    @delay
     def get_project_members(self, project_id: int) -> dict[str, Any]:
         """Возвращает группы проекта и прямых участников проекта."""
-        project = self._gl.projects.get(project_id)
+        project = self.get_project(project_id)
         members = project.members.list(get_all=True)
         groups = project.shared_with_groups
         return {'members': members, 'groups': groups}
 
+    @delay
     def add_group_in_project(self, group_id: int, project_id: int):
         """Добавляет группу в проект.
 
@@ -367,6 +433,7 @@ class GitLabClient:
             )
             raise
 
+    @delay
     def del_group_from_project(self, group_id: int, project_id: int):
         """Удаляет группу из проекта.
 

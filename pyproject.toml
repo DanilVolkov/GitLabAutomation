@@ -6,6 +6,7 @@ dependencies = [
     "colorama>=0.4.6",
     "environs>=15.0.1",
     "loguru>=0.7.3",
+    "pyinstaller>=6.21.0",
     "python-gitlab>=8.4.0",
     "ruff>=0.15.16",
 ]
