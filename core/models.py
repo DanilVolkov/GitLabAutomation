@@ -3,7 +3,6 @@ from datetime import datetime
 
 from colorama import Fore, Style
 
-
 # TODO: реализовать поиск группы и проекта пользователя (после раннера)
 
 

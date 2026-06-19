@@ -151,8 +151,8 @@ class ConsoleManager:
                 )
                 if p.forked_from_project:
                     print(
-                        f'{self._c.yellow} | {self._c.blue}Forked from project: '
-                        f'{self._c.reset}'
+                        f'{self._c.yellow} | {self._c.blue}Forked from '
+                        f'project: {self._c.reset}'
                         f'{p.forked_from_project.name_with_namespace} '
                         f'(ID={p.forked_from_project.id})'
                     )
@@ -779,18 +779,14 @@ class ConsoleManager:
                 print(f'{self._c.red}Нет скопированных проектов')
                 self._user_service.state = next_state_error
                 return
-            project_ids = list(
-                map(lambda p: p.id, cache_projects)
-            )
+            project_ids = list(map(lambda p: p.id, cache_projects))
         else:
             project_ids = list(map(int, project_ids.split()))
 
         if access_level is None:
             projects = func(group.id, project_ids)
         else:
-            projects = func(
-                group.id, project_ids, access_level
-            )
+            projects = func(group.id, project_ids, access_level)
 
         for project in projects:
             if project.error_msg:
@@ -911,7 +907,9 @@ class ConsoleManager:
         print('Скопировать новые проекты? (1 - да, 0 - нет):')
         choice = int(input('> '))
         if choice == 1:
-            count_cache_projects = self._user_service.cache_projects(*map(lambda x: x[0], projects))
+            count_cache_projects = self._user_service.cache_projects(
+                *map(lambda x: x[0], projects)
+            )
             print(
                 f'{self._c.green}Кол-во скопированных проектов: '
                 f'{count_cache_projects}'

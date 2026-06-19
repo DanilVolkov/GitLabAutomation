@@ -8,9 +8,9 @@ from gitlab.v4.objects import (
     GroupMember,
     GroupSubgroup,
     Project,
+    ProjectFork,
     User,
     UserProject,
-    ProjectFork,
 )
 from loguru import logger
 from requests import ConnectTimeout

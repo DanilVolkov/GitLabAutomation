@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from gitlab import GitlabError
-from gitlab.v4.objects import User, projects
+from gitlab.v4.objects import User
 
 from core.models import (
     GroupModel,
@@ -432,7 +432,11 @@ class UserService:
         return results
 
     def _update_group_in_projects(
-        self, group_id: int, project_ids: list[int], func, access_level: int | None = None
+        self,
+        group_id: int,
+        project_ids: list[int],
+        func,
+        access_level: int | None = None,
     ) -> list[ProjectModel]:
         """Обновляет группы в проекте.
 
