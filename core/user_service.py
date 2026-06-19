@@ -10,7 +10,8 @@ from core.models import (
     ProjectModel,
     ProjectStructureModel,
     SubGroupModel,
-    UserModel, UserProjectModel,
+    UserModel,
+    UserProjectModel,
 )
 from infrastructure.gitlab_client import GitLabClient
 
@@ -37,6 +38,7 @@ class UserState:
     PROJECTS_GET_MEMBERS = 43
     PROJECTS_ADD_GROUP = 44
     PROJECTS_DELETE_GROUP = 45
+    PROJECTS_FORK = 46
 
 
 class UserService:
@@ -45,6 +47,7 @@ class UserService:
         self.state = UserState.MAIN_MENU
         self._admin_ids = admin_ids
         self.__user_cache = None
+        self.__cache_projects = None
 
     def cache_users(self, *users):
         """Кеширует пользователей."""
@@ -55,6 +58,15 @@ class UserService:
     def get_cache_users(self):
         """Достает пользователей из кеша"""
         return self.__user_cache
+
+    def cache_projects(self, *projects):
+        """Кеширует проекты."""
+        self.__cache_projects = list(projects)
+        return len(self.__cache_projects)
+
+    def get_cache_projects(self):
+        """Достает проекты из кеша"""
+        return self.__cache_projects
 
     @staticmethod
     def _get_error_message(error) -> str:
@@ -117,28 +129,33 @@ class UserService:
                 forked_from_project = ProjectModel(
                     id=p.forked_from_project['id'],
                     name=p.forked_from_project['name'],
-                    name_with_namespace=p.forked_from_project['name_with_namespace'],
+                    name_with_namespace=p.forked_from_project[
+                        'name_with_namespace'
+                    ],
                 )
-            result.append(UserProjectModel(
-                id=p.id,
-                name=p.name,
-                name_with_namespace=p.name_with_namespace,
-                forked_from_project=forked_from_project
-            ))
+            result.append(
+                UserProjectModel(
+                    id=p.id,
+                    name=p.name,
+                    name_with_namespace=p.name_with_namespace,
+                    forked_from_project=forked_from_project,
+                )
+            )
         return result
 
     def get_user_groups(self, user_id: int) -> list[GroupModel]:
         groups = self._gitlab_client.get_user_groups(user_id)
-        return list(map(
-            lambda g: GroupModel(
-                id=g.id,
-                name=g.name,
-                full_path=g.full_path,
-                count_members=len(self.get_group_members(g.id)),
-            ),
-            groups
-        ))
-
+        return list(
+            map(
+                lambda g: GroupModel(
+                    id=g.id,
+                    name=g.name,
+                    full_path=g.full_path,
+                    count_members=len(self.get_group_members(g.id)),
+                ),
+                groups,
+            )
+        )
 
     def create_users(self, count_users: int) -> list[UserModel]:
         """Создает пользователей в определенном количестве."""
@@ -337,7 +354,11 @@ class UserService:
         if not ids:
             return list(
                 map(
-                    lambda p: ProjectModel(id=p.id, name=p.name, name_with_namespace=p.name_with_namespace),
+                    lambda p: ProjectModel(
+                        id=p.id,
+                        name=p.name,
+                        name_with_namespace=p.name_with_namespace,
+                    ),
                     self._gitlab_client.get_projects(),
                 )
             )
@@ -411,7 +432,7 @@ class UserService:
         return results
 
     def _update_group_in_projects(
-        self, group_id: int, project_ids: list[int], func
+        self, group_id: int, project_ids: list[int], func, access_level: int | None = None
     ) -> list[ProjectModel]:
         """Обновляет группы в проекте.
 
@@ -428,7 +449,10 @@ class UserService:
         projects = []
         for project_id in project_ids:
             try:
-                func(group_id, project_id)
+                if access_level:
+                    func(group_id, project_id, access_level)
+                else:
+                    func(group_id, project_id)
                 projects.append(ProjectModel(id=project_id))
             except Exception as e:
                 error_msg = self._get_error_message(e)
@@ -438,7 +462,7 @@ class UserService:
         return projects
 
     def add_group_in_projects(
-        self, group_id: int, project_ids: list[int]
+        self, group_id: int, project_ids: list[int], access_level: int
     ) -> list[ProjectModel]:
         """Добавляет группу в проекты.
 
@@ -453,7 +477,10 @@ class UserService:
             Если ошибка есть - возвращает ID проекта с информацией об ошибке.
         """
         return self._update_group_in_projects(
-            group_id, project_ids, self._gitlab_client.add_group_in_project
+            group_id,
+            project_ids,
+            self._gitlab_client.add_group_in_project,
+            access_level,
         )
 
     def del_group_from_project(
@@ -475,3 +502,37 @@ class UserService:
         return self._update_group_in_projects(
             group_id, project_ids, self._gitlab_client.del_group_from_project
         )
+
+    def fork_project_to_users(
+        self, project_id: int, user_ids: list[int], branch_name: str
+    ) -> list[tuple[ProjectModel, int]]:
+        """Форкает проект для пользователей.
+
+        Args:
+            project_id: ID проекта.
+            user_ids: ID пользователей.
+            branch_name: Название ветки в форкнутом проекте.
+
+        Returns:
+            Список id форкнутых проектов.
+        """
+        forked_projects = []
+        for user_id in user_ids:
+            try:
+                forked_project = self._gitlab_client.fork_project(
+                    project_id, user_id
+                )
+                self._gitlab_client.set_settings_for_project(
+                    forked_project.id, branch_name
+                )
+                forked_projects.append((
+                    ProjectModel(id=forked_project.id),
+                    user_id,
+                ))
+            except Exception as e:
+                error_msg = self._get_error_message(e)
+                forked_projects.append((
+                    ProjectModel(id=0, error_msg=error_msg),
+                    user_id,
+                ))
+        return forked_projects

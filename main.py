@@ -21,7 +21,7 @@ if __name__ == '__main__':
         env('URL'),
         env('DOMAIN'),
         env('DEFAULT_PASSWORD'),
-        float(env('DELAY'))
+        float(env('DELAY')),
     )
     gitlab_client.connect()
 

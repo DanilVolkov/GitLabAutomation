@@ -110,9 +110,7 @@ class ConsoleManager:
         print()
         print(f'{self._c.bright}Информация:')
         print(f'  {self._c.blue}ID: {self._c.reset}{user.id}')
-        print(
-            f'  {self._c.blue}Username: {self._c.reset}{user.username}'
-        )
+        print(f'  {self._c.blue}Username: {self._c.reset}{user.username}')
         print(f'  {self._c.blue}State: {self._c.reset}{user.state}')
         print(
             f'  {self._c.blue}Created at: {self._c.reset}'
@@ -127,8 +125,7 @@ class ConsoleManager:
             }'
         )
         print(
-            f'  {self._c.blue}Highest role: {self._c.reset}'
-            f'{user.highest_role}'
+            f'  {self._c.blue}Highest role: {self._c.reset}{user.highest_role}'
         )
         print(
             f'  {self._c.blue}Sign in count: {self._c.reset}'
@@ -140,14 +137,17 @@ class ConsoleManager:
             print(' -')
         else:
             max_length_id = max(map(lambda p: len(str(p.id)), projects))
-            max_length_name = max(map(lambda p: len(p.name_with_namespace), projects))
+            max_length_name = max(
+                map(lambda p: len(p.name_with_namespace), projects)
+            )
             print()
             for p in projects:
                 print(
                     f'    {self._c.blue}ID: {self._c.reset}'
                     f'{p.id:<{max_length_id}}{self._c.yellow} | {self._c.blue}'
                     f'Name: {self._c.reset}'
-                    f'{p.name_with_namespace:<{max_length_name}}', end=''
+                    f'{p.name_with_namespace:<{max_length_name}}',
+                    end='',
                 )
                 if p.forked_from_project:
                     print(
@@ -164,8 +164,7 @@ class ConsoleManager:
             print(' -')
         else:
             max_length_id = max(map(lambda g: len(str(g.id)), groups))
-            max_length_name = max(
-                map(lambda g: len(g.full_path), groups))
+            max_length_name = max(map(lambda g: len(g.full_path), groups))
             print()
             for g in groups:
                 print(
@@ -174,7 +173,6 @@ class ConsoleManager:
                     f'Full path: {self._c.reset}'
                     f'{g.full_path:<{max_length_name}}'
                 )
-
 
     def show_users(self):
         self._user_service.state = UserState.USERS
@@ -233,7 +231,7 @@ class ConsoleManager:
         word_success: str,
         word_error: str,
         func,
-        group_id: int = None,
+        group_id: int | None = None,
     ):
         print('Введите ID пользователей через пробел:')
         if self._user_service.get_cache_users():
@@ -472,8 +470,8 @@ class ConsoleManager:
         group = self._user_service.get_group(group_id)
         if group.error_msg:
             print(
-                f'{self._c.red}При получении группы {group_id} произошла ошибка: '
-                f'{group.error_msg}'
+                f'{self._c.red}При получении группы {group_id} произошла '
+                f'ошибка: {group.error_msg}'
             )
             self._user_service.state = UserState.GROUPS_GET_MEMBERS
             return
@@ -548,8 +546,8 @@ class ConsoleManager:
         group = self._user_service.get_group(group_id)
         if group.error_msg:
             print(
-                f'{self._c.red}При удалении группы {group_id} произошла ошибка: '
-                f'{group.error_msg}'
+                f'{self._c.red}При удалении группы {group_id} '
+                f'произошла ошибка: {group.error_msg}'
             )
             self._user_service.state = UserState.GROUPS_DELETE_MEMBER
             return
@@ -572,6 +570,7 @@ class ConsoleManager:
         print('  3. Получить группы и участников проекта')
         print('  4. Добавить группу в проекты')
         print('  5. Удалить группу из проектов')
+        print('  6. Форкнуть проект')
         print('  0. Назад')
         choice = int(input('> '))
 
@@ -588,6 +587,8 @@ class ConsoleManager:
                 self._user_service.state = UserState.PROJECTS_ADD_GROUP
             case 5:
                 self._user_service.state = UserState.PROJECTS_DELETE_GROUP
+            case 6:
+                self._user_service.state = UserState.PROJECTS_FORK
             case _:
                 print(f'{self._c.red}Непонятная команда')
                 self._user_service.state = UserState.PROJECTS
@@ -739,7 +740,13 @@ class ConsoleManager:
                     )
 
     def _update_group_in_projects(
-        self, next_state_error, func, word1, word2, word3
+        self,
+        next_state_error: int,
+        func,
+        word1: str,
+        word2: str,
+        word3: str,
+        access_level: int | None = None,
     ):
         print('Введите ID группы:')
         print('  0. Назад')
@@ -751,20 +758,39 @@ class ConsoleManager:
         group = self._user_service.get_group(group_id)
         if group.error_msg:
             print(
-                f'{self._c.red}При получении группы {group_id} произошла ошибка: '
-                f'{group.error_msg}'
+                f'{self._c.red}При получении группы {group_id} '
+                f'произошла ошибка: {group.error_msg}'
             )
             self._user_service.state = next_state_error
             return
 
         print('Введите ID проектов через пробел:')
+        cache_projects = self._user_service.get_cache_projects()
+        if cache_projects:
+            print(' -1. Вставить скопированные проекты')
         print('  0. Назад')
         project_ids = input('> ')
 
         if project_ids == '0':
             return
 
-        projects = func(group.id, list(map(int, project_ids.split())))
+        if project_ids == '-1':
+            if cache_projects is None:
+                print(f'{self._c.red}Нет скопированных проектов')
+                self._user_service.state = next_state_error
+                return
+            project_ids = list(
+                map(lambda p: p.id, cache_projects)
+            )
+        else:
+            project_ids = list(map(int, project_ids.split()))
+
+        if access_level is None:
+            projects = func(group.id, project_ids)
+        else:
+            projects = func(
+                group.id, project_ids, access_level
+            )
 
         for project in projects:
             if project.error_msg:
@@ -776,7 +802,7 @@ class ConsoleManager:
             else:
                 print(
                     f"{self._c.green}Группа '{group.full_path}' "
-                    f'({group.id}) {word3} {word2} c ID={project.id}'
+                    f'c ID={group.id} {word3} {word2} c ID={project.id}'
                 )
 
     def add_group_in_projects(self):
@@ -786,12 +812,22 @@ class ConsoleManager:
             f'{self._c.bright}Главное меню -> Проекты -> '
             f'Добавить группу в проекты:'
         )
+        print('Введите уровень доступа группы:')
+        print('  1. Reporter')
+        print('  2. Maintainer')
+        print('  0. Назад')
+        access_level = int(input('> '))
+
+        if access_level == 0:
+            return
+
         self._update_group_in_projects(
             next_state_error=UserState.PROJECTS_ADD_GROUP,
             func=self._user_service.add_group_in_projects,
             word1='добавлении',
             word2='в проект',
             word3='добавлена',
+            access_level=access_level,
         )
 
     def del_group_from_project(self):
@@ -808,6 +844,78 @@ class ConsoleManager:
             word2='из проекта',
             word3='удалена',
         )
+
+    def fork_project_to_users(self):
+        self._user_service.state = UserState.PROJECTS
+        print()
+        print(f'{self._c.bright}Главное меню -> Проекты -> Форкнуть проект:')
+        print('Введите ID проекта:')
+        print('  0. Назад')
+        project_id = int(input('> '))
+
+        if project_id == 0:
+            return
+
+        project = self._user_service.get_projects(project_id)[0]
+        if project.error_msg:
+            print(
+                f'{self._c.red}При получении проекта {project_id} '
+                f'произошла ошибка: {project.error_msg}'
+            )
+            self._user_service.state = UserState.PROJECTS_FORK
+            return
+
+        print('Введите название дополнительной ветки в новых проектах:')
+        print('  0. Назад')
+        branch_name = input('> ')
+
+        print('Введите ID пользователей через пробел:')
+        cache_users = self._user_service.get_cache_users()
+        if cache_users:
+            print('  -1. Вставить скопированных пользователей')
+        print('  0. Назад')
+        user_ids = input('> ')
+
+        if user_ids == '0':
+            return
+
+        if user_ids == '-1':
+            if cache_users is None:
+                print(f'{self._c.red}Нет скопированных пользователей')
+                self._user_service.state = UserState.PROJECTS_FORK
+                return
+            user_ids = list(
+                map(lambda u: u.id, self._user_service.get_cache_users())
+            )
+        else:
+            user_ids = list(map(int, user_ids.split()))
+
+        projects = self._user_service.fork_project_to_users(
+            project_id, user_ids, branch_name
+        )
+
+        for project, user_id in projects:
+            if project.error_msg:
+                print(
+                    f'{self._c.red}При форке проекта с ID={project_id} для '
+                    f'пользователя с ID={user_id} произошла ошибка: '
+                    f'{project.error_msg}'
+                )
+            else:
+                print(
+                    f'{self._c.green}Сделан форк проекта с ID={project.id} '
+                    f'для пользователя с ID={user_id}. ID нового проекта: '
+                    f'{project.id}'
+                )
+        print()
+        print('Скопировать новые проекты? (1 - да, 0 - нет):')
+        choice = int(input('> '))
+        if choice == 1:
+            count_cache_projects = self._user_service.cache_projects(*map(lambda x: x[0], projects))
+            print(
+                f'{self._c.green}Кол-во скопированных проектов: '
+                f'{count_cache_projects}'
+            )
 
     def run(self):
         while True:
@@ -857,6 +965,8 @@ class ConsoleManager:
                         self.add_group_in_projects()
                     case UserState.PROJECTS_DELETE_GROUP:
                         self.del_group_from_project()
+                    case UserState.PROJECTS_FORK:
+                        self.fork_project_to_users()
                     case _:
                         print(f'{self._c.red}Непонятная команда')
                         self.show_main_menu()

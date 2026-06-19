@@ -3,15 +3,27 @@ from typing import Any
 
 import gitlab
 from gitlab import GitlabAuthenticationError, GitlabError, GitlabGetError
-from gitlab.v4.objects import Group, GroupMember, GroupSubgroup, Project, User, \
-    UserProject
+from gitlab.v4.objects import (
+    Group,
+    GroupMember,
+    GroupSubgroup,
+    Project,
+    User,
+    UserProject,
+    ProjectFork,
+)
 from loguru import logger
 from requests import ConnectTimeout
 
 
 class GitLabClient:
     def __init__(
-        self, token: str, url: str, domain: str, default_password: str, delay: float
+        self,
+        token: str,
+        url: str,
+        domain: str,
+        default_password: str,
+        delay: float,
     ):
         self._token = token
         self._url = url
@@ -26,6 +38,7 @@ class GitLabClient:
             result = func(self, *args, **kwargs)
             sleep(self._delay)
             return result
+
         return wrapper
 
     def connect(self):
@@ -62,14 +75,6 @@ class GitLabClient:
                 f'{e}'
             )
             raise
-
-    # result = self._gl.users.get(user_id)
-    # for k, v in result._attrs.items():
-    #     print(f'{k}: {v}')
-    #
-    # print(result.projects.list(all=True)[0]._attrs)
-    # print(result.projects.list(all=True)[1]._attrs)
-    # print([0]._attrs)
 
     def get_user_projects(self, user_id: int) -> list[UserProject]:
         """Возвращает проекты пользователя по его ID."""
@@ -115,12 +120,13 @@ class GitLabClient:
             'username': username,
             'email': email,
             'password': password,
+            'skip_confirmation': True,
         })
         user.can_create_group = False
         # таким образом запросит у пользователя смену пароля при 1 входе
         user.password = password
         user.save()
-        logger.debug(f'Добавлен пользователь: {username}')
+        logger.debug(f'Создан пользователь: {username}')
         return user
 
     def create_users(self, count_users: int) -> list[User]:
@@ -136,9 +142,6 @@ class GitLabClient:
                     password=self._default_password,
                 )
                 users.append(user)
-                logger.debug(
-                    f'Создан пользователь: {user.id}: {user.username}'
-                )
             except Exception as e:
                 logger.error(
                     f'Произошла ошибка при добавлении пользователя '
@@ -394,7 +397,9 @@ class GitLabClient:
     def get_projects(self) -> list[Project]:
         """Возвращает список проектов."""
         projects = self._gl.projects.list(get_all=True)
-        projects = list(filter(lambda p: p.marked_for_deletion_at is None, projects))
+        projects = list(
+            filter(lambda p: p.marked_for_deletion_at is None, projects)
+        )
         return projects
 
     @delay
@@ -406,16 +411,24 @@ class GitLabClient:
         return {'members': members, 'groups': groups}
 
     @delay
-    def add_group_in_project(self, group_id: int, project_id: int):
+    def add_group_in_project(
+        self, group_id: int, project_id: int, access_level: int
+    ):
         """Добавляет группу в проект.
 
         Args:
             group_id: ID группы.
             project_id: ID проекта.
+            access_level: Уровень доступа в проект.
         """
         try:
+            if access_level == 2:
+                access_level = gitlab.const.AccessLevel.MAINTAINER
+            else:
+                access_level = gitlab.const.AccessLevel.REPORTER
+
             project = self.get_project(project_id)
-            project.share(group_id, gitlab.const.AccessLevel.DEVELOPER)
+            project.share(group_id, access_level)
             logger.debug(
                 f'Группа с ID={group_id} добавлена в проект {project.name} '
                 f'({project.id})'
@@ -458,5 +471,75 @@ class GitLabClient:
             logger.error(
                 f'Возникла ошибка при удалении группы с ID={group_id} '
                 f'из проекта с ID={project_id}: {e}'
+            )
+            raise
+
+    @delay
+    def fork_project(self, project_id: int, user_id: int) -> ProjectFork:
+        """Форкает проект определенному пользователю.
+
+        Args:
+            project_id: ID проекта, который нужно форкнуть
+            user_id: ID пользователя, кому нужно форкнуть.
+
+        Returns:
+            Форкнутый проект.
+        """
+        try:
+            project = self.get_project(project_id)
+            user = self.get_user(user_id)
+            forked_project = project.forks.create({
+                'name': project.name,
+                'namespace': user.username,
+                'visibility': 'private',
+            })
+            logger.debug(
+                f"Сделан форк проекта '{project.name}' с ID={project_id} для "
+                f'пользователя c ID={user_id}. ID нового проекта: '
+                f'{forked_project.id}'
+            )
+            return forked_project
+        except GitlabError as e:
+            logger.error(
+                f'Возникла ошибка при форке проекта с ID={project_id} '
+                f'для пользователя с ID={user_id}: {e.error_message}'
+            )
+            raise
+        except Exception as e:
+            logger.error(
+                f'Возникла ошибка при форке проекта с ID={project_id} '
+                f'для пользователя с ID={user_id}: {e}'
+            )
+            raise
+
+    @delay
+    def set_settings_for_project(self, project_id: int, branch_name: str):
+        """Устанавливает определенные правила в проекте.
+
+        Args:
+            project_id: ID проекта.
+            branch_name: Название ветки в проекте.
+        """
+        try:
+            project = self.get_project(project_id)
+            project.merge_requests_access_level = 'enabled'
+            project.only_allow_merge_if_pipeline_succeeds = True
+            project.only_allow_merge_if_all_discussions_are_resolved = True
+            project.emails_disabled = True
+            project.save()
+            project.branches.create({
+                'branch': branch_name,
+                'ref': 'main',
+            })
+            logger.debug(f'Произведена настройка проекта с ID={project_id}')
+        except GitlabError as e:
+            logger.error(
+                f'Возникла ошибка настройке проекта с ID={project_id}: '
+                f'{e.error_message}'
+            )
+            raise
+        except Exception as e:
+            logger.error(
+                f'Возникла ошибка настройке проекта с ID={project_id}: {e}'
             )
             raise

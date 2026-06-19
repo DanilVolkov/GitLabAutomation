@@ -6,6 +6,7 @@ from colorama import Fore, Style
 
 # TODO: реализовать поиск группы и проекта пользователя (после раннера)
 
+
 @dataclass
 class ColorModel:
     reset: str = Style.RESET_ALL
@@ -15,6 +16,7 @@ class ColorModel:
     grey: str = Fore.LIGHTBLACK_EX
     red: str = Fore.RED
     bright: str = Style.BRIGHT
+
 
 @dataclass
 class BaseModel:
@@ -66,6 +68,7 @@ class ProjectGroupModel(BaseGroupModel):
 class ProjectModel(BaseModel):
     name: str = None
     name_with_namespace: str = None
+
 
 @dataclass
 class UserProjectModel(ProjectModel):
