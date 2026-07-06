@@ -59,9 +59,10 @@ class ConsoleManager:
         print('  1. Получить пользователя')
         print('  2. Получить список пользователей')
         print('  3. Создать пользователей')
-        print('  4. Удалить пользователей')
-        print('  5. Блокировать пользователей')
-        print('  6. Разблокировать пользователей')
+        print('  4. Создать сертификаты для пользователей')
+        print('  5. Удалить пользователей')
+        print('  6. Блокировать пользователей')
+        print('  7. Разблокировать пользователей')
         print('  0. Назад')
         choice = int(input('> '))
 
@@ -75,10 +76,12 @@ class ConsoleManager:
             case 3:
                 self._user_service.state = UserState.USERS_CREATE_USER
             case 4:
-                self._user_service.state = UserState.USERS_DELETE_USER
+                self._user_service.state = UserState.USERS_CERTS
             case 5:
-                self._user_service.state = UserState.USERS_BLOCK_USER
+                self._user_service.state = UserState.USERS_DELETE_USER
             case 6:
+                self._user_service.state = UserState.USERS_BLOCK_USER
+            case 7:
                 self._user_service.state = UserState.USERS_UNBLOCK_USER
             case _:
                 print(f'{self._c.red}Непонятная команда')
@@ -316,6 +319,36 @@ class ConsoleManager:
             word_error='активации',
             func=self._user_service.unblock_users,
         )
+
+    def create_user_certs(self):
+        self._user_service.state = UserState.USERS
+        print()
+        print(
+            f'{self._c.bright}Главное меню -> Пользователи -> '
+            f'Создать сертификаты:'
+        )
+        print('Введите ID пользователей через пробел:')
+        if self._user_service.get_cache_users():
+            print('  -1. Вставить скопированных пользователей')
+        print('  0. Назад')
+        users_id = input('> ')
+        print(f'{self._c.grey}Создание сертификатов...')
+
+        if users_id == '0':
+            return
+
+        if users_id == '-1':
+            if self._user_service.get_cache_users() is None:
+                print(f'{self._c.red}Нет скопированных пользователей')
+                self._user_service.state = UserState.USERS_CERTS
+                return
+            user_ids = list(
+                map(lambda u: u.id, self._user_service.get_cache_users())
+            )
+        else:
+            user_ids = list(map(int, users_id.split()))
+
+        
 
     def show_groups_menu(self):
         print()
@@ -937,6 +970,8 @@ class ConsoleManager:
                         self.block_users()
                     case UserState.USERS_UNBLOCK_USER:
                         self.unblock_users()
+                    case UserState.USERS_CERTS:
+                        self.create_user_certs()
                     case UserState.GROUPS:
                         self.show_groups_menu()
                     case UserState.GROUPS_GET_STRUCTURE:
