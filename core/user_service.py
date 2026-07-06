@@ -1,7 +1,4 @@
-import shutil
-import subprocess
 from datetime import datetime
-from pathlib import Path
 
 from gitlab import GitlabError
 from gitlab.v4.objects import User
@@ -15,7 +12,6 @@ from core.models import (
     SubGroupModel,
     UserModel,
     UserProjectModel,
-    BaseModel,
 )
 from infrastructure.gitlab_client import GitLabClient
 
@@ -29,7 +25,6 @@ class UserState:
     USERS_DELETE_USER = 24
     USERS_BLOCK_USER = 25
     USERS_UNBLOCK_USER = 26
-    USERS_CERTS = 27
     GROUPS = 3
     GROUPS_CREATE = 31
     GROUPS_DELETE = 32
@@ -170,84 +165,6 @@ class UserService:
                 self._gitlab_client.create_users(count_users),
             )
         )
-    
-    def create_user_certs(self, user_ids: list[int]) -> list[BaseModel]:
-        """Создает сертификаты для пользователей.
-        
-        Args:
-            user_ids: Список id пользователей.
-
-        Returns:
-            Список с id пользователей и статусом ошибки.
-        """
-        model_users = []
-        users = list(
-            map(
-                lambda user_id: self._gitlab_client.get_user(user_id),
-                filter(lambda user_id: user_id not in self._admin_ids, user_ids)
-            )
-        )
-        for user in users:
-            user_id = user.id
-            username = user.username
-            user_model = UserModel(id=user_id, username=username)
-            
-            Path('certs').mkdir(parents=True, exist_ok=True)
-            user_folder = Path(f'certs/{username}')
-            cert_path = Path(f'{user_folder}/id_rsa')
-            archive_path = Path(f'{user_folder}.zip')
-            
-            if archive_path.exists():
-                user_model.error_msg = (
-                    f'Сертификаты для пользователя {username} (ID={user_id}) '
-                    f'уже существуют'
-                )
-                model_users.append(user_model)
-                continue
-
-            result = subprocess.run(
-                [
-                    'ssh-keygen',
-                    '-t',
-                    'rsa',
-                    '-b',
-                    '4096',
-                    '-f',
-                    str(cert_path),
-                    '-N',
-                    '-q',
-                ],
-                check=True,
-                capture_output=True,
-            )
-            
-            if result.stderr.decode():
-                user_model.error_msg = result.stderr.decode()
-                model_users.append(user_model)
-                continue
-
-            try:
-                shutil.make_archive(
-                    # имя архива (без расширения)
-                    str(Path('certs') / f'{user.username}'),
-                    'zip',  # формат
-                    str(user_folder),  # папка для архивации
-                )
-            except Exception as e:
-                user_model.error_msg = (
-                    f'Произошла ошибка при создании архива: {e}'
-                )
-                model_users.append(user_model)
-                continue
-
-
-            
-            try:
-                self._gitlab_client.create_user_certs(user_id)
-            except Exception as e:
-                error_msg = self._get_error_message(e)
-                users.append(UserModel(id=user_id, error_msg=error_msg))
-        return users
 
     def _update_users(
         self, user_ids: list[int], func, group_id: int = None

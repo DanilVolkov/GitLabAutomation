@@ -2,7 +2,6 @@ from time import sleep
 from typing import Any
 
 import gitlab
-from _ssl import Certificate
 from gitlab import GitlabAuthenticationError, GitlabError, GitlabGetError
 from gitlab.v4.objects import (
     Group,
@@ -150,11 +149,6 @@ class GitLabClient:
                 )
                 raise
         return users
-
-    @delay
-    def create_user_certs(self, user_id: int):
-        """Создает сертификат пользователя."""
-
 
     @delay
     def del_user(self, user_id: int):
