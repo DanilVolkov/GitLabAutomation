@@ -1,3 +1,4 @@
+import time
 from time import sleep
 from typing import Any
 
@@ -493,6 +494,15 @@ class GitLabClient:
                 'namespace': user.username,
                 'visibility': 'private',
             })
+            attempts = 0
+            max_attempts = 5
+            while forked_project.attributes.get('import_status') != 'finished':
+                forked_project.attributes.get('import_status')
+                if attempts > max_attempts:
+                    raise GitlabError('Превышено ожидание форка проекта')
+                attempts += 1
+                time.sleep(1)
+                forked_project.refresh()
             logger.debug(
                 f"Сделан форк проекта '{project.name}' с ID={project_id} для "
                 f'пользователя c ID={user_id}. ID нового проекта: '

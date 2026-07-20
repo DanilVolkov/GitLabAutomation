@@ -625,8 +625,12 @@ class ConsoleManager:
                 f'{self._c.blue}Name: {self._c.reset}'
                 f'{ps.project.name_with_namespace}'
             )
+            print(f'{self._c.yellow}  Участники:', end='')
+            if not ps.members:
+                print(' -')
+            else:
+                print()
             for member in ps.members:
-                print(f'{self._c.yellow}  Участники:')
                 color = (
                     self._c.blue if member.state == 'active' else self._c.red
                 )
@@ -641,18 +645,17 @@ class ConsoleManager:
 
             print(f'{self._c.yellow}  Группы:', end='')
             if not ps.groups:
-                print(' -')
+                print(' -\n')
                 continue
             print()
             max_length_id = max(
-                map(lambda g: len(str(g['project_group'].id)), ps.groups)
+                map(lambda g: len(str(g.id)), ps.groups)
             )
             max_length_name = max(
-                map(lambda g: len(g['project_group'].name), ps.groups)
+                map(lambda g: len(g.name), ps.groups)
             )
 
-            for group in ps.groups:
-                g = group['project_group']
+            for g in ps.groups:
                 print(
                     f'    {self._c.green}ID: {self._c.reset}'
                     f'{g.id:<{max_length_id}}{self._c.yellow} | '
@@ -662,34 +665,7 @@ class ConsoleManager:
                     f'{self._c.reset}'
                     f'{g.group_access_level}'
                 )
-                members_group = group['members_group']
-                max_length_member_id = max(
-                    map(
-                        lambda x: len(str(x.id)),
-                        members_group,
-                    )
-                )
-                max_length_member_name = max(
-                    map(
-                        lambda x: len(str(x.username)),
-                        members_group,
-                    )
-                )
-                for member in members_group:
-                    color = (
-                        self._c.blue
-                        if member.state == 'active'
-                        else self._c.red
-                    )
-                    print(
-                        f'      -> {color}ID: {self._c.reset}'
-                        f'{member.id:<{max_length_member_id}}'
-                        f'{self._c.yellow} | {color}Username: {self._c.reset}'
-                        f'{member.username:<{max_length_member_name}}'
-                        f'{self._c.yellow} | {color}State: {self._c.reset}'
-                        f'{member.state}'
-                    )
-                print()
+            print()
 
     def show_project_members(self):
         self._user_service.state = UserState.PROJECTS

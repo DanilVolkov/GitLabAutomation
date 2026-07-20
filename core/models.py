@@ -78,4 +78,4 @@ class UserProjectModel(ProjectModel):
 class ProjectStructureModel:
     project: ProjectModel
     members: list[MemberModel]
-    groups: list[dict[str, ProjectGroupModel | list[MemberModel]]]
+    groups: list[ProjectGroupModel]

@@ -413,15 +413,6 @@ class UserService:
         results = []
         for project in self.get_projects():
             project_members = self.get_project_members(project.id)
-            project_members['groups'] = list(
-                map(
-                    lambda g: {
-                        'project_group': g,
-                        'members_group': self.get_group_members(g.id),
-                    },
-                    project_members['groups'],
-                )
-            )
             results.append(
                 ProjectStructureModel(
                     project=project,
