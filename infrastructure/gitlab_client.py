@@ -77,11 +77,14 @@ class GitLabClient:
             )
             raise
 
+    @delay
     def get_user_projects(self, user_id: int) -> list[UserProject]:
         """Возвращает проекты пользователя по его ID."""
         user = self.get_user(user_id)
-        projects = user.projects.list(get_all=True)
-        logger.debug(f'Получены проекты пользователя: {user_id}')
+        projects = user.projects.list(
+            get_all=True, order_by='name', sort='asc'
+        )
+        projects = list(map(lambda p: self.get_project(p.id), projects))
         return projects
 
     def get_user_groups(self, user_id: int) -> list[Group]:
@@ -380,7 +383,6 @@ class GitLabClient:
         """Возвращает проект."""
         try:
             project = self._gl.projects.get(project_id)
-            logger.debug(f'Получен проект: {project_id}')
             return project
         except GitlabError as e:
             logger.error(

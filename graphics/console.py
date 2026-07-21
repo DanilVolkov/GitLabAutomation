@@ -19,7 +19,8 @@ class ConsoleManager:
         print('  1. Пользователи')
         print('  2. Группы')
         print('  3. Проекты')
-        print('  4. Выйти')
+        print('  4. Сформировать отчет')
+        print('  5. Выйти')
         print()
         choice = int(input('> '))
 
@@ -31,6 +32,8 @@ class ConsoleManager:
             case 3:
                 self._user_service.state = UserState.PROJECTS
             case 4:
+                self._user_service.state = UserState.ORDER
+            case 5:
                 print('До новых встреч!')
                 exit()
             case _:
@@ -648,12 +651,8 @@ class ConsoleManager:
                 print(' -\n')
                 continue
             print()
-            max_length_id = max(
-                map(lambda g: len(str(g.id)), ps.groups)
-            )
-            max_length_name = max(
-                map(lambda g: len(g.name), ps.groups)
-            )
+            max_length_id = max(map(lambda g: len(str(g.id)), ps.groups))
+            max_length_name = max(map(lambda g: len(g.name), ps.groups))
 
             for g in ps.groups:
                 print(
@@ -891,6 +890,21 @@ class ConsoleManager:
                 f'{count_cache_projects}'
             )
 
+    def generate_excel_order(self):
+        self._user_service.state = UserState.MAIN_MENU
+        print()
+        print(f'{self._c.bright}Главное меню -> Сформировать отчет:')
+        print('Введите ID группы студентов:')
+        print('  0. Назад')
+        group_id = int(input('> '))
+
+        if group_id == 0:
+            return
+
+        print(f'{self._c.grey}Получение данных из gitlab...')
+
+        self._user_service.generate_order(group_id)
+
     def run(self):
         while True:
             try:
@@ -941,6 +955,8 @@ class ConsoleManager:
                         self.del_group_from_project()
                     case UserState.PROJECTS_FORK:
                         self.fork_project_to_users()
+                    case UserState.ORDER:
+                        self.generate_excel_order()
                     case _:
                         print(f'{self._c.red}Непонятная команда')
                         self.show_main_menu()

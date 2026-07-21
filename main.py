@@ -28,6 +28,7 @@ if __name__ == '__main__':
     user_service = UserService(
         gitlab_client,
         list(map(int, env('ADMIN_IDS').split(','))),
+        env('PATH_TO_DATA_STUDENTS_FILE'),
     )
     app = ConsoleManager(user_service)
     app.run()

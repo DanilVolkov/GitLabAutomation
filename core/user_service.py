@@ -1,7 +1,11 @@
+import os
+import re
 from datetime import datetime
 
 from gitlab import GitlabError
 from gitlab.v4.objects import User
+from loguru import logger
+from openpyxl import load_workbook
 
 from core.models import (
     GroupModel,
@@ -39,13 +43,20 @@ class UserState:
     PROJECTS_ADD_GROUP = 44
     PROJECTS_DELETE_GROUP = 45
     PROJECTS_FORK = 46
+    ORDER = 5
 
 
 class UserService:
-    def __init__(self, gitlab_client: GitLabClient, admin_ids: list[int]):
+    def __init__(
+        self,
+        gitlab_client: GitLabClient,
+        admin_ids: list[int],
+        path_to_data_students_file: str,
+    ):
         self._gitlab_client = gitlab_client
         self.state = UserState.MAIN_MENU
         self._admin_ids = admin_ids
+        self._path_to_data_students_file = path_to_data_students_file
         self.__user_cache = None
         self.__cache_projects = None
 
@@ -531,3 +542,121 @@ class UserService:
                     user_id,
                 ))
         return forked_projects
+
+    def _get_data_students(self):
+        if not os.path.exists(self._path_to_data_students_file):
+            raise FileNotFoundError(
+                f'Файл {self._path_to_data_students_file} не найден'
+            )
+
+        try:
+            wb = load_workbook(
+                self._path_to_data_students_file,
+                data_only=True,
+                read_only=True,
+            )
+            ws = wb.active
+            students_mapping = {}
+
+            for row in ws.iter_rows(min_row=2, values_only=True):
+                full_name = row[0]
+                username = row[1]
+                if full_name and username:
+                    full_name = str(full_name).strip()
+                    username = str(username).strip()
+                    students_mapping[username] = full_name
+
+            return students_mapping
+        except Exception as e:
+            logger.error(e)
+        finally:
+            wb.close()
+
+    def generate_order(self, group_id: int):
+        members = self.get_group_members(group_id)
+        members = list(filter(lambda m: m.id not in self._admin_ids, members))
+        logger.debug(f'Кол-во полученных студентов в группе: {len(members)}')
+        students_mapping = self._get_data_students()
+        logger.debug(
+            f'Кол-во полученных студентов из файла: {len(students_mapping)}'
+        )
+
+        gitlab_usernames = {member.username for member in members}
+        mapping_usernames = set(students_mapping.keys())
+
+        if len(gitlab_usernames) != len(mapping_usernames):
+            diff = gitlab_usernames ^ mapping_usernames
+            logger.warning(
+                'Обнаружено несовпадение студентов между файлом и группой:\n'
+                f'{"\n".join(diff)}'
+            )
+
+        filter_members = list(
+            filter(lambda m: m.username in mapping_usernames, members)
+        )
+        pattern = re.compile(r'base python hw\d+', re.IGNORECASE)
+
+        for user in filter_members:
+            try:
+                logger.debug(
+                    f'Получение проектов пользователя {user.username}...'
+                )
+                projects = self._gitlab_client.get_user_projects(user.id)
+                hw_projects = list(
+                    filter(lambda p: pattern.match(p.name), projects)
+                )
+                logger.debug(
+                    f'Получено {len(projects)} проектов. '
+                    f'Из них {len(hw_projects)} дз'
+                )
+
+                try:
+                    for hw_project in hw_projects:
+                        logger.debug(f'Анализ "{hw_project.name}..."')
+                        mrs = hw_project.mergerequests.list(
+                            state='all', target_branch='main'
+                        )
+                        latest_pipeline = None
+                        latest_mr = None
+                        mr_status = None
+                        if mrs:
+                            latest_mr = mrs[0]
+                            mr_status = latest_mr.state
+                            #
+                            # if hasattr(latest_mr, 'head_pipeline') and latest_mr.head_pipeline:
+                            #     latest_pipeline = latest_mr.head_pipeline
+                        # else:
+                        pipelines = hw_project.pipelines.list(
+                            get_all=True, sort='desc', per_page=1
+                        )
+                        if pipelines:
+                            latest_pipeline = pipelines[0]
+
+                        if latest_mr:
+                            # logger.debug(mr_status)
+                            pass
+
+                        if latest_pipeline:
+                            jobs = latest_pipeline.jobs.list(all=True)
+                            filtered_jobs = list(
+                                filter(
+                                    lambda j: (
+                                        'tests' in j.name or 'lint' in j.name
+                                    ),
+                                    jobs,
+                                )
+                            )
+                            logger.debug(f'MR status: {mr_status}')
+                            if mr_status is not None:
+                                for filtered_job in filtered_jobs:
+                                    logger.debug(
+                                        f'{filtered_job.name} | {filtered_job.status}'
+                                    )
+
+                except Exception as e:
+                    logger.error(e)
+                    exit(1)
+
+            except Exception as e:
+                logger.error(e)
+                exit(1)
