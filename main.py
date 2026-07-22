@@ -30,6 +30,7 @@ if __name__ == '__main__':
         list(map(int, env('ADMIN_IDS').split(','))),
         env('PATH_TO_DATA_STUDENTS_FILE'),
         env('PATH_TO_DEADLINES_FILE'),
+        env('PATH_TO_EXCEL_ORDER_BASE_PYTHON')
     )
     app = ConsoleManager(user_service)
     app.run()

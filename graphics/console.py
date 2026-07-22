@@ -894,6 +894,14 @@ class ConsoleManager:
         self._user_service.state = UserState.MAIN_MENU
         print()
         print(f'{self._c.bright}Главное меню -> Сформировать отчет:')
+        print('Выберите курс:')
+        print('  1. Базовый Python')
+        print('  0. Назад')
+        course = int(input('> '))
+
+        if course == 0:
+            return
+
         print('Введите ID группы студентов:')
         print('  0. Назад')
         group_id = int(input('> '))
@@ -903,7 +911,7 @@ class ConsoleManager:
 
         print(f'{self._c.grey}Получение данных из gitlab...')
 
-        self._user_service.generate_order(group_id)
+        self._user_service.generate_order(group_id, course)
 
     def run(self):
         while True:
