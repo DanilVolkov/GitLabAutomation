@@ -29,6 +29,7 @@ if __name__ == '__main__':
         gitlab_client,
         list(map(int, env('ADMIN_IDS').split(','))),
         env('PATH_TO_DATA_STUDENTS_FILE'),
+        env('PATH_TO_DEADLINES_FILE'),
     )
     app = ConsoleManager(user_service)
     app.run()

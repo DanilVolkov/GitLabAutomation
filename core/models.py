@@ -79,3 +79,11 @@ class ProjectStructureModel:
     project: ProjectModel
     members: list[MemberModel]
     groups: list[ProjectGroupModel]
+
+
+@dataclass
+class UserOrder:
+    full_name: str | None
+    user: MemberModel
+    homeworks: dict[str, dict[str, str | int]] = None
+    error_msg: str = None

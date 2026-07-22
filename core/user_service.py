@@ -1,6 +1,8 @@
+import json
 import os
 import re
-from datetime import datetime
+from dataclasses import asdict
+from datetime import datetime, timezone
 
 from gitlab import GitlabError
 from gitlab.v4.objects import User
@@ -15,6 +17,7 @@ from core.models import (
     ProjectStructureModel,
     SubGroupModel,
     UserModel,
+    UserOrder,
     UserProjectModel,
 )
 from infrastructure.gitlab_client import GitLabClient
@@ -52,11 +55,13 @@ class UserService:
         gitlab_client: GitLabClient,
         admin_ids: list[int],
         path_to_data_students_file: str,
+        path_to_deadlines_file: str,
     ):
         self._gitlab_client = gitlab_client
         self.state = UserState.MAIN_MENU
         self._admin_ids = admin_ids
         self._path_to_data_students_file = path_to_data_students_file
+        self._path_to_deadlines_file = path_to_deadlines_file
         self.__user_cache = None
         self.__cache_projects = None
 
@@ -543,7 +548,7 @@ class UserService:
                 ))
         return forked_projects
 
-    def _get_data_students(self):
+    def _get_data_students(self) -> dict:
         if not os.path.exists(self._path_to_data_students_file):
             raise FileNotFoundError(
                 f'Файл {self._path_to_data_students_file} не найден'
@@ -572,6 +577,34 @@ class UserService:
         finally:
             wb.close()
 
+    def _get_deadlines(self) -> dict[str, datetime]:
+        if not os.path.exists(self._path_to_deadlines_file):
+            raise FileNotFoundError(
+                f'Файл {self._path_to_deadlines_file} не найден'
+            )
+
+        try:
+            wb = load_workbook(
+                self._path_to_deadlines_file,
+                data_only=True,
+                read_only=True,
+            )
+            ws = wb.active
+            deadline_mapping = {}
+
+            for row in ws.iter_rows(min_row=2, values_only=True):
+                hw = row[0]
+                deadline = row[1]
+                if hw and deadline:
+                    hw = str(hw).strip()
+                    deadline_mapping[hw] = deadline
+
+            return deadline_mapping
+        except Exception as e:
+            logger.error(e)
+        finally:
+            wb.close()
+
     def generate_order(self, group_id: int):
         members = self.get_group_members(group_id)
         members = list(filter(lambda m: m.id not in self._admin_ids, members))
@@ -594,47 +627,72 @@ class UserService:
         filter_members = list(
             filter(lambda m: m.username in mapping_usernames, members)
         )
-        pattern = re.compile(r'base python hw\d+', re.IGNORECASE)
+        project_pattern = re.compile(r'base python hw\d+', re.IGNORECASE)
+
+        results: list[UserOrder] = []
+        task_pattern = re.compile(r'[(\d+)]')
+        hw_deadlines = self._get_deadlines()
 
         for user in filter_members:
+            user_order = UserOrder(
+                full_name=students_mapping.get(user.username), user=user
+            )
             try:
                 logger.debug(
                     f'Получение проектов пользователя {user.username}...'
                 )
                 projects = self._gitlab_client.get_user_projects(user.id)
                 hw_projects = list(
-                    filter(lambda p: pattern.match(p.name), projects)
+                    filter(lambda p: project_pattern.match(p.name), projects)
                 )
                 logger.debug(
                     f'Получено {len(projects)} проектов. '
                     f'Из них {len(hw_projects)} дз'
                 )
 
-                try:
-                    for hw_project in hw_projects:
-                        logger.debug(f'Анализ "{hw_project.name}..."')
+                user_order.homeworks = {}
+
+                for hw_project in hw_projects:
+                    try:
+                        project_name = hw_project.name.lower().split()[-1]
+                        user_order.homeworks[project_name] = {  # noqa
+                            't': None,
+                            'lint': None,
+                            'mr': None,
+                        }
+
+                        logger.debug(f'Анализ "{hw_project.name}"...')
+
                         mrs = hw_project.mergerequests.list(
                             state='all', target_branch='main'
                         )
-                        latest_pipeline = None
                         latest_mr = None
-                        mr_status = None
                         if mrs:
                             latest_mr = mrs[0]
-                            mr_status = latest_mr.state
-                            #
-                            # if hasattr(latest_mr, 'head_pipeline') and latest_mr.head_pipeline:
-                            #     latest_pipeline = latest_mr.head_pipeline
-                        # else:
+
                         pipelines = hw_project.pipelines.list(
                             get_all=True, sort='desc', per_page=1
                         )
+                        latest_pipeline = None
                         if pipelines:
                             latest_pipeline = pipelines[0]
 
+                        logger.debug(
+                            f'  MR: {latest_mr.state if latest_mr else None}'
+                        )
+                        logger.debug(
+                            f'  Pipeline: '
+                            f'{
+                                latest_pipeline.status
+                                if latest_pipeline
+                                else None
+                            }'
+                        )
+
                         if latest_mr:
-                            # logger.debug(mr_status)
-                            pass
+                            user_order.homeworks[project_name]['mr'] = (
+                                latest_mr.state
+                            )
 
                         if latest_pipeline:
                             jobs = latest_pipeline.jobs.list(all=True)
@@ -646,17 +704,62 @@ class UserService:
                                     jobs,
                                 )
                             )
-                            logger.debug(f'MR status: {mr_status}')
-                            if mr_status is not None:
-                                for filtered_job in filtered_jobs:
-                                    logger.debug(
-                                        f'{filtered_job.name} | {filtered_job.status}'
-                                    )
 
-                except Exception as e:
-                    logger.error(e)
-                    exit(1)
+                            for filtered_job in filtered_jobs:
+                                if 'tests' in filtered_job.name:
+                                    match = task_pattern.search(
+                                        filtered_job.name
+                                    )
+                                    if match:
+                                        task_number = match.group()
+                                        user_order.homeworks[project_name][
+                                            task_number
+                                        ] = filtered_job.status
+                                    else:
+                                        logger.warning(
+                                            f'Номер дз не распознан: '
+                                            f'{filtered_job.name}'
+                                        )
+                                if 'lint' in filtered_job.name:
+                                    user_order.homeworks[project_name][
+                                        'lint'
+                                    ] = filtered_job.status
+                                logger.debug(
+                                    f'  {filtered_job.name} | '
+                                    f'{filtered_job.status}'
+                                )
+
+                        if (
+                            latest_mr
+                            and latest_mr.state in ['opened', 'merged']
+                            and latest_pipeline
+                            and latest_pipeline.status == 'success'
+                        ):
+                            pipeline_datetime = datetime.fromisoformat(
+                                latest_pipeline.created_at
+                            )
+                            hw_deadline = hw_deadlines.get(project_name)
+                            if hw_deadline:
+                                if pipeline_datetime <= hw_deadline.replace(
+                                    tzinfo=timezone.utc
+                                ):
+                                    user_order.homeworks[project_name]['t'] = 1
+                                else:
+                                    user_order.homeworks[project_name]['t'] = 0
+
+                    except Exception as e:
+                        user_order.error_msg = str(e)
+                        logger.error(str(e))
+
+                results.append(user_order)
+
+                with open('data/users_order.json', 'w', encoding='utf-8') as f:
+                    json.dump(
+                        [asdict(user) for user in results],
+                        f,
+                        ensure_ascii=False,
+                        indent=4,
+                    )
 
             except Exception as e:
-                logger.error(e)
-                exit(1)
+                logger.error(str(e))
