@@ -3,19 +3,20 @@ from environs import Env
 from core.user_service import UserService
 from graphics.console import ConsoleManager
 from infrastructure.gitlab_client import GitLabClient
-from infrastructure.logger_client import init_logging
+from infrastructure.logger_client import Logger
 
 if __name__ == '__main__':
     env = Env()
     env.read_env()
-    init_logging(
+    log = Logger(
         path=env('PATH_LOGS'),
         level=env('LOG_LEVEL'),
-        rotation='5 MB',
+        rotation='3 MB',
         encoding='utf-8',
         retention=5,
         compression='zip',
     )
+
     gitlab_client = GitLabClient(
         env('PERSONAL_TOKEN'),
         env('URL'),
@@ -32,5 +33,5 @@ if __name__ == '__main__':
         env('DEADLINES_FILE_BASE_PYTHON'),
         env('EXCEL_ORDER_BASE_PYTHON'),
     )
-    app = ConsoleManager(user_service)
+    app = ConsoleManager(user_service, log)
     app.run()

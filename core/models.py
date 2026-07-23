@@ -9,13 +9,13 @@ from openpyxl.styles import PatternFill
 
 @dataclass
 class ColorModel:
-    reset: str = Style.RESET_ALL
-    blue: str = Fore.LIGHTBLUE_EX
-    green: str = Fore.LIGHTGREEN_EX
-    yellow: str = Fore.LIGHTYELLOW_EX
-    grey: str = Fore.LIGHTBLACK_EX
-    red: str = Fore.RED
-    bright: str = Style.BRIGHT
+    no: str = '</>'
+    blue: str = '<blue>'
+    green: str = '<green>'
+    yellow: str = '<yellow>'
+    grey: str = '<<dim>>'
+    red: str = '<red>'
+    bold: str = '<bold>'
 
 
 @dataclass
