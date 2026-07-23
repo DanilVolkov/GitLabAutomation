@@ -88,17 +88,19 @@ class UserOrder:
     homeworks: dict[str, dict[str, str | int]] = None
     error_msg: str = None
 
+
 @dataclass
 class TableColumns:
     full_name: str
     gitlab: str
-    homeworks: dict[str, Homework] = None
+    homeworks: dict[str, Homework]
+
 
 @dataclass
 class Homework:
     name: str = None
     t: str = None
-    tasks: dict[int, str] = None
+    tasks: dict[int, dict[str, str | int]] = None
     lint: str = None
     mr: str = None
     r: str = None
