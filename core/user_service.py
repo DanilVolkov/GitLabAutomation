@@ -4,6 +4,7 @@ import re
 from dataclasses import asdict
 from datetime import datetime, timezone
 
+from environs import Env
 from gitlab import GitlabError
 from gitlab.v4.objects import User
 from loguru import logger
@@ -17,7 +18,7 @@ from core.models import (
     ProjectStructureModel,
     SubGroupModel,
     UserModel,
-    UserOrder,
+    UserOrderModel,
     UserProjectModel,
 )
 from graphics.excel_order import ExcelOrder
@@ -55,16 +56,16 @@ class UserService:
         self,
         gitlab_client: GitLabClient,
         admin_ids: list[int],
-        path_to_data_students_file: str,
-        path_to_deadlines_file: str,
-        path_to_excel_order_base_python: str,
+        students_file_bp: str,
+        deadlines_file_bp: str,
+        excel_order_bp: str,
     ):
         self._gitlab_client = gitlab_client
         self.state = UserState.MAIN_MENU
         self._admin_ids = admin_ids
-        self._path_to_data_students_file = path_to_data_students_file
-        self._path_to_deadlines_file = path_to_deadlines_file
-        self._path_to_excel_order_base_python = path_to_excel_order_base_python
+        self._students_file_bp = students_file_bp
+        self._deadlines_file_bp = deadlines_file_bp
+        self._excel_order_base_python_bp = excel_order_bp
         self.__user_cache = None
         self.__cache_projects = None
 
@@ -552,14 +553,12 @@ class UserService:
         return forked_projects
 
     def _get_data_students(self) -> dict:
-        if not os.path.exists(self._path_to_data_students_file):
-            raise FileNotFoundError(
-                f'Файл {self._path_to_data_students_file} не найден'
-            )
+        if not os.path.exists(self._students_file_bp):
+            raise FileNotFoundError(f'Файл {self._students_file_bp} не найден')
 
         try:
             wb = load_workbook(
-                self._path_to_data_students_file,
+                self._students_file_bp,
                 data_only=True,
                 read_only=True,
             )
@@ -581,14 +580,14 @@ class UserService:
             wb.close()
 
     def _get_deadlines(self) -> dict[str, datetime]:
-        if not os.path.exists(self._path_to_deadlines_file):
+        if not os.path.exists(self._deadlines_file_bp):
             raise FileNotFoundError(
-                f'Файл {self._path_to_deadlines_file} не найден'
+                f'Файл {self._deadlines_file_bp} не найден'
             )
 
         try:
             wb = load_workbook(
-                self._path_to_deadlines_file,
+                self._deadlines_file_bp,
                 data_only=True,
                 read_only=True,
             )
@@ -679,7 +678,7 @@ class UserService:
                     latest_mr
                     and latest_mr.state in ['opened', 'merged']
                     and latest_pipeline
-                    and latest_pipeline.status == 'success'
+                    # and latest_pipeline.status == 'success'
                 ):
                     pipeline_datetime = datetime.fromisoformat(
                         latest_pipeline.created_at
@@ -698,7 +697,9 @@ class UserService:
                 logger.error(str(e))
 
     def _create_excel_order(self):
-        excel_order = ExcelOrder(self._path_to_excel_order_base_python)
+        env = Env()
+        env.read_env()
+        excel_order = ExcelOrder(self._excel_order_base_python_bp, env('URL'))
         excel_order.backup()
         excel_order.load()
         excel_order.define_columns()
@@ -730,10 +731,10 @@ class UserService:
         )
         project_pattern = re.compile(r'base python hw\d+', re.IGNORECASE)
 
-        results: list[UserOrder] = []
+        results: list[UserOrderModel] = []
 
         for user in filter_members:
-            user_order = UserOrder(
+            user_order = UserOrderModel(
                 full_name=students_mapping.get(user.username),
                 user=user,
                 homeworks={},

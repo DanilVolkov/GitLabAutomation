@@ -3,11 +3,18 @@ import os
 import re
 import shutil
 
+from loguru import logger
 from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import column_index_from_string, get_column_letter
 
-from core.models import Homework, MemberModel, TableColumns, UserOrder
+from core.models import (
+    ExcelColorModel,
+    HomeworkModel,
+    MemberModel,
+    TableColumnsModel,
+    UserOrderModel,
+)
 
 
 class ExcelOrder:
@@ -27,7 +34,7 @@ class ExcelOrder:
         self._ws = self._wb.active
 
     def define_columns(self):
-        self.table_columns = TableColumns(
+        self.table_columns = TableColumnsModel(
             full_name='A', gitlab='B', homeworks={}
         )
 
@@ -40,7 +47,7 @@ class ExcelOrder:
 
             if cell_1.value is not None and cell_1.value != cell_value:
                 cell_value = cell_1.value
-                homework = Homework(tasks={})
+                homework = HomeworkModel(tasks={})
 
             match = re.search(r'ДЗ (\d+)', cell_value)
             if match:
@@ -74,13 +81,11 @@ class ExcelOrder:
         with open('data/users_order.json', 'r', encoding='utf-8') as f:
             data = json.load(f)
 
-        order_users = [UserOrder(**item) for item in data]
+        colors = ExcelColorModel()
+
+        order_users = [UserOrderModel(**item) for item in data]
         for order in order_users:
             order.user = MemberModel(**order.user)
-
-        print(self.table_columns)
-        for order in order_users:
-            print(order)
 
         col_full_name_idx = column_index_from_string(
             self.table_columns.full_name
@@ -106,23 +111,20 @@ class ExcelOrder:
         max_row = self._ws.max_row + 1
 
         for order in order_users:
-            f = False
             if order.full_name not in full_names_exists:
                 cell = self._ws[f'{self.table_columns.full_name}{max_row}']
                 cell.value = order.full_name
                 cell.alignment = Alignment(
                     horizontal='left', vertical='center'
                 )
-                f = True
+                max_row += 1
+                row_num = max_row
+            else:
+                row_num = full_names_exists[order.full_name]
 
             gitlab_link_user = f'{self.gitlab_url}/{order.user.username}'
             if gitlab_link_user not in gitlab_links_exists:
-                if order.full_name in full_names_exists:
-                    cell = self._ws[
-                        f'{self.table_columns.gitlab}{full_names_exists[order.full_name]}'
-                    ]
-                else:
-                    cell = self._ws[f'{self.table_columns.gitlab}{max_row}']
+                cell = self._ws[f'{self.table_columns.gitlab}{row_num}']
                 cell.value = order.user.username
                 cell.hyperlink = gitlab_link_user
                 cell.alignment = Alignment(
@@ -130,8 +132,86 @@ class ExcelOrder:
                 )
                 cell.font = Font(color='0000FF', underline='single')
 
-            if f:
-                max_row += 1
+            for hw_num, hw_pipe in order.homeworks.items():
+                if hw_num in ['hw1', 'hw2', 'hw3']:
+                    continue
+
+                for key, value in hw_pipe.items():
+                    if value is None:
+                        continue
+
+                    difficult = None
+                    if self.table_columns.homeworks.get(hw_num) is None:
+                        logger.warning(
+                            f'Столбец "{hw_num}" не найден в таблице'
+                        )
+                        continue
+                    if hasattr(self.table_columns.homeworks[hw_num], key):
+                        col_letter = getattr(
+                            self.table_columns.homeworks[hw_num], key
+                        )
+                    elif (
+                        key.isdigit()
+                        and int(key)
+                        in self.table_columns.homeworks[hw_num].tasks
+                    ):
+                        col_letter = self.table_columns.homeworks[
+                            hw_num
+                        ].tasks[int(key)]['col']
+                        difficult = self.table_columns.homeworks[hw_num].tasks[
+                            int(key)
+                        ]['difficult']
+                    else:
+                        logger.warning(
+                            f'Столбец "{key}" не найден. ДЗ: {hw_num}'
+                        )
+                        continue
+
+                    if key.isdigit() and difficult:
+                        result = 0 if value == 'failed' else difficult
+                    else:
+                        if isinstance(value, str):
+                            if value == 'success':
+                                result = 'ok'
+                            elif value == 'skipped':
+                                result = 's'
+                            else:
+                                result = value[0]
+                        else:
+                            result = value
+
+                    cell = self._ws[f'{col_letter}{row_num}']
+                    cell.value = result
+                    cell.alignment = Alignment(
+                        horizontal='center', vertical='center'
+                    )
+                    if (
+                        isinstance(result, str)
+                        and result.isdigit()
+                        or isinstance(result, int)
+                    ):
+                        if int(result) == 0:
+                            if difficult and difficult > 1:
+                                color = colors.light_yellow
+                            else:
+                                color = colors.red
+                            if hw_num == 'hw8' and key == '4':
+                                color = colors.light_yellow
+                        else:
+                            color = colors.green
+                        cell.fill = color
+                    else:
+                        match result:
+                            case 'ok':
+                                cell.fill = colors.green
+                            case 's':
+                                cell.fill = colors.yellow
+                            case 'f':
+                                cell.fill = colors.red
+                            case 'o':
+                                cell.fill = colors.blue
+                            case 'm':
+                                cell.fill = colors.green
 
             self._wb.save(self.path)
 

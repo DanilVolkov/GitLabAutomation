@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from colorama import Fore, Style
+from openpyxl.styles import PatternFill
 
 # TODO: реализовать поиск группы и проекта пользователя (после раннера)
 
@@ -82,7 +83,7 @@ class ProjectStructureModel:
 
 
 @dataclass
-class UserOrder:
+class UserOrderModel:
     full_name: str | None
     user: MemberModel
     homeworks: dict[str, dict[str, str | int]] = None
@@ -90,17 +91,36 @@ class UserOrder:
 
 
 @dataclass
-class TableColumns:
+class TableColumnsModel:
     full_name: str
     gitlab: str
-    homeworks: dict[str, Homework]
+    homeworks: dict[str, HomeworkModel]
 
 
 @dataclass
-class Homework:
+class HomeworkModel:
     name: str = None
     t: str = None
     tasks: dict[int, dict[str, str | int]] = None
     lint: str = None
     mr: str = None
     r: str = None
+
+
+@dataclass
+class ExcelColorModel:
+    green = PatternFill(
+        start_color='90EE90', end_color='90EE90', fill_type='solid'
+    )
+    red = PatternFill(
+        start_color='FF6B6B', end_color='FF6B6B', fill_type='solid'
+    )
+    light_yellow = PatternFill(
+        start_color='FFFFE0', end_color='FFFFE0', fill_type='solid'
+    )
+    yellow = PatternFill(
+        start_color='FFFF78', end_color='FFFF78', fill_type='solid'
+    )
+    blue = PatternFill(
+        start_color='83CCEB', end_color='83CCEB', fill_type='solid'
+    )
