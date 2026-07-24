@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from environs import Env
 from gitlab import GitlabError
-from gitlab.v4.objects import User
+from gitlab.v4.objects import User as GitLabUser
 from loguru import logger
 from openpyxl import load_workbook
 
@@ -21,6 +21,7 @@ from core.models import (
     UserOrderModel,
     UserProjectModel,
 )
+from core.user import User
 from graphics.excel_order import ExcelOrder
 from infrastructure.gitlab_client import GitLabClient
 
@@ -68,6 +69,7 @@ class UserService:
         self._excel_order_base_python_bp = excel_order_bp
         self.__user_cache = None
         self.__cache_projects = None
+        self._user = User(gitlab_client)
 
     def cache_users(self, *users):
         """Кеширует пользователей."""
@@ -99,7 +101,7 @@ class UserService:
         self._gitlab_client.connect()
 
     @staticmethod
-    def _convert_user_to_user_model(user: User) -> UserModel:
+    def _convert_user_to_user_model(user: GitLabUser) -> UserModel:
         return UserModel(
             id=user.id,
             username=user.username,
@@ -121,24 +123,28 @@ class UserService:
         Если не указать ID пользователей - возвращает список со всеми
         пользователями.
         """
+
+        data = self._user.get_users(*ids)
+
         if not ids:
-            return list(
-                map(
-                    lambda u: self._convert_user_to_user_model(u),
-                    self._gitlab_client.get_users(),
-                )
+            return [self._user.convert_user_to_user_model(user) for user in data['users']]
+
+        users = [
+            self._user.convert_to_user_model(user_id=user.id)
+            for user in data['users']
+        ]
+
+        not_found_users = [
+            self._user.convert_to_user_model(
+                user_id=user.id,
+                error_msg='Пользователь не найден'
             )
+            for user in data['users']
+        ]
 
-        users = []
+        result = users + not_found_users
 
-        for user_id in ids:
-            try:
-                user = self._gitlab_client.get_user(user_id)
-                users.append(self._convert_user_to_user_model(user))
-            except Exception as e:
-                error_msg = self._get_error_message(e)
-                users.append(UserModel(id=user_id, error_msg=error_msg))
-        return users
+        return result
 
     def get_user_projects(self, user_id: int) -> list[UserProjectModel]:
         projects = self._gitlab_client.get_user_projects(user_id)

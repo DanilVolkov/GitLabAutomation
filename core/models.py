@@ -20,7 +20,7 @@ class ColorModel:
 @dataclass
 class BaseModel:
     id: int
-    error_msg: str = None
+    error_msg: str | None = None
 
 
 @dataclass
