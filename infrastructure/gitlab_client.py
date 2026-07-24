@@ -9,7 +9,6 @@ from gitlab.v4.objects import (
     GroupMember,
     GroupSubgroup,
     Project,
-    ProjectFork,
     User,
     UserProject,
 )
@@ -62,7 +61,7 @@ class GitLabClient:
         """Возвращает объект пользователя по его ID."""
         try:
             user = self._gl.users.get(user_id)
-            logger.debug(f'Получен пользователь: {user_id}')
+            logger.debug(f'Получен пользователь: {user.username}')
             return user
         except GitlabError as e:
             logger.error(
@@ -85,6 +84,9 @@ class GitLabClient:
             get_all=True, order_by='name', sort='asc'
         )
         projects = list(map(lambda p: self.get_project(p.id), projects))
+        logger.debug(
+            f'Получены проекты {len(projects)} для пользователя с ID={user_id}'
+        )
         return projects
 
     def get_user_groups(self, user_id: int) -> list[Group]:
@@ -92,7 +94,9 @@ class GitLabClient:
         user = self.get_user(user_id)
         groups = user.memberships.list(type='Namespace', get_all=True)
         groups = list(map(lambda g: self.get_group(g.source_id), groups))
-        logger.debug(f'Получены группы пользователя: {user_id}')
+        logger.debug(
+            f'Получены группы {len(groups)} для пользователя с ID={user_id}'
+        )
         return groups
 
     def get_users(self) -> list[User]:
@@ -241,7 +245,7 @@ class GitLabClient:
         """
         try:
             group = self._gl.groups.get(group_id)
-            logger.debug(f'Получена группа: {group_id}')
+            logger.debug(f'Получена группа: {group.full_path}')
             return group
         except GitlabGetError as e:
             logger.error(
@@ -383,6 +387,7 @@ class GitLabClient:
         """Возвращает проект."""
         try:
             project = self._gl.projects.get(project_id)
+            logger.debug(f'Получен проект {project.name_with_namespace}')
             return project
         except GitlabError as e:
             logger.error(
@@ -433,8 +438,8 @@ class GitLabClient:
             project = self.get_project(project_id)
             project.share(group_id, access_level)
             logger.debug(
-                f'Группа с ID={group_id} добавлена в проект {project.name} '
-                f'({project.id})'
+                f'Группа с ID={group_id} добавлена в проект '
+                f'{project.name_with_namespace} ({project.id})'
             )
         except GitlabError as e:
             logger.error(
@@ -461,8 +466,8 @@ class GitLabClient:
             project = self.get_project(project_id)
             project.unshare(group_id)
             logger.debug(
-                f'Группа с ID={group_id} удалена из проекта {project.name} '
-                f'({project.id})'
+                f'Группа с ID={group_id} удалена из проекта '
+                f'{project.name_with_namespace} ({project.id})'
             )
         except GitlabError as e:
             logger.error(
@@ -478,7 +483,7 @@ class GitLabClient:
             raise
 
     @delay
-    def fork_project(self, project_id: int, user_id: int) -> ProjectFork:
+    def fork_project(self, project_id: int, user_id: int) -> Project:
         """Форкает проект определенному пользователю.
 
         Args:
@@ -498,15 +503,16 @@ class GitLabClient:
             })
             attempts = 0
             max_attempts = 5
+            forked_project = self.get_project(forked_project.id)
             while forked_project.attributes.get('import_status') != 'finished':
-                forked_project.attributes.get('import_status')
                 if attempts > max_attempts:
                     raise GitlabError('Превышено ожидание форка проекта')
                 attempts += 1
                 time.sleep(1)
                 forked_project.refresh()
             logger.debug(
-                f"Сделан форк проекта '{project.name}' с ID={project_id} для "
+                f"Сделан форк проекта '{project.name_with_namespace}' "
+                f'с ID={project_id} для '
                 f'пользователя c ID={user_id}. ID нового проекта: '
                 f'{forked_project.id}'
             )

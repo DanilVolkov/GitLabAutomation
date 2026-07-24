@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from colorama import Fore, Style
 from openpyxl.styles import PatternFill
 
 # TODO: реализовать поиск группы и проекта пользователя (после раннера)
@@ -13,7 +12,7 @@ class ColorModel:
     blue: str = '<blue>'
     green: str = '<green>'
     yellow: str = '<yellow>'
-    grey: str = '<<dim>>'
+    grey: str = '<dim>'
     red: str = '<red>'
     bold: str = '<bold>'
 

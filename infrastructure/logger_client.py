@@ -3,23 +3,26 @@ from pathlib import Path
 
 from loguru import logger
 
+
 class Logger:
-    def __init__(self, path, level, rotation, encoding, retention, compression):
+    def __init__(
+        self, path, level, rotation, encoding, retention, compression
+    ):
         logger.remove()
 
         logger.add(
             sys.stdout,
-            level="INFO",
-            filter=lambda record: record["level"].name == "INFO",
-            format="{message}",
-            colorize=True
+            level='INFO',
+            filter=lambda record: record['level'].name == 'INFO',
+            format='{message}',
+            colorize=True,
         )
 
-        if level != "INFO":
+        if level != 'INFO':
             logger.add(
                 sys.stdout,
                 level=level,
-                filter=lambda record: record["level"].name != "INFO",
+                filter=lambda record: record['level'].name != 'INFO',
                 colorize=True,
             )
 

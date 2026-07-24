@@ -249,7 +249,10 @@ class UserService:
                     )
                 ),
             )
-            for group, subgroups in self._gitlab_client.get_group_structure().items()  # noqa E501
+            for (
+                group,
+                subgroups,
+            ) in self._gitlab_client.get_group_structure().items()
         ]
 
     def create_group(
@@ -635,9 +638,11 @@ class UserService:
                 if pipelines:
                     latest_pipeline = pipelines[0]
 
-                logger.debug(f'  MR: {latest_mr.state if latest_mr else None}')
                 logger.debug(
-                    f'  Pipeline: '
+                    f'  MR | {latest_mr.state if latest_mr else None}'
+                )
+                logger.debug(
+                    f'  Pipeline | '
                     f'{latest_pipeline.status if latest_pipeline else None}'
                 )
 
@@ -671,7 +676,7 @@ class UserService:
                                 filtered_job.status
                             )
                         logger.debug(
-                            f'  {filtered_job.name} | {filtered_job.status}'
+                            f'  {filtered_job.name}: {filtered_job.status}'
                         )
 
                 if (
@@ -696,7 +701,7 @@ class UserService:
                 user_order.error_msg = str(e)
                 logger.error(str(e))
 
-    def _create_excel_order(self):
+    def create_excel_order(self):
         env = Env()
         env.read_env()
         excel_order = ExcelOrder(self._excel_order_base_python_bp, env('URL'))
@@ -706,7 +711,7 @@ class UserService:
         excel_order.set_values()
         excel_order.close()
 
-    def generate_order(self, group_id: int, course: int):
+    def get_data_from_gitlab(self, group_id: int, course: int):
         # TODO: добавить путь к файлам в зависимости от курса
         members = self.get_group_members(group_id)
         members = list(filter(lambda m: m.id not in self._admin_ids, members))
@@ -766,5 +771,3 @@ class UserService:
 
             except Exception as e:
                 logger.error(str(e))
-
-        self._create_excel_order()

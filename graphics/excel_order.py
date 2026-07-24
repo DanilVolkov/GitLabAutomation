@@ -26,14 +26,21 @@ class ExcelOrder:
         self.gitlab_url = gitlab_url
 
     def backup(self):
+        logger.debug('Создание бэкапа...')
         new_path = self.path.replace('.xlsx', '') + ' backup.xlsx'
         shutil.copy2(self.path, new_path)
+        logger.debug('Бэкап создан')
 
     def load(self):
+        if not os.path.exists(self.path):
+            raise FileNotFoundError(f'Файл {self.path} не найден')
+
         self._wb = load_workbook(self.path)
         self._ws = self._wb.active
+        logger.debug('Таблица загружена')
 
     def define_columns(self):
+        logger.debug('Анализ столбцов...')
         self.table_columns = TableColumnsModel(
             full_name='A', gitlab='B', homeworks={}
         )
@@ -73,8 +80,10 @@ class ExcelOrder:
                         'col': col_letter,
                         'difficult': task_diff if task_diff != 0 else 1,
                     }
+        logger.debug('Анализ столбцов проведен')
 
     def set_values(self):
+        logger.debug('Внесение данных...')
         if not os.path.exists('data/users_order.json'):
             raise FileNotFoundError('Файл users_order.json не найден')
 
@@ -214,6 +223,7 @@ class ExcelOrder:
                                 cell.fill = colors.green
 
             self._wb.save(self.path)
+        logger.debug('Внесение данных завершено')
 
     def close(self):
         self._wb.close()
