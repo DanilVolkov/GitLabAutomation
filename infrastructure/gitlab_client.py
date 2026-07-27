@@ -65,37 +65,39 @@ class GitLabClient:
             return user
         except GitlabError as e:
             logger.error(
-                f'Возникла ошибка при получении пользователя по ID={user_id}: '
+                f'Возникла ошибка при получении пользователя с ID={user_id}: '
                 f'{e.error_message}'
             )
             raise
         except Exception as e:
             logger.error(
-                f'Возникла ошибка при получении пользователя по ID={user_id}: '
+                f'Возникла ошибка при получении пользователя с ID={user_id}: '
                 f'{e}'
             )
             raise
 
     @delay
-    def get_user_projects(self, user_id: int) -> list[UserProject]:
-        """Возвращает проекты пользователя по его ID."""
-        user = self.get_user(user_id)
+    def get_user_projects(
+        self, user: User, all_obj: bool = False
+    ) -> list[UserProject]:
+        """Возвращает проекты пользователя."""
         projects = user.projects.list(
             get_all=True, order_by='name', sort='asc'
         )
-        projects = list(map(lambda p: self.get_project(p.id), projects))
+        if all_obj:
+            projects = list(map(lambda p: self.get_project(p.id), projects))
         logger.debug(
-            f'Получены проекты {len(projects)} для пользователя с ID={user_id}'
+            f'Получены проекты {len(projects)} для пользователя '
+            f'{user.username}'
         )
         return projects
 
-    def get_user_groups(self, user_id: int) -> list[Group]:
-        """Возвращает группы пользователя по его ID."""
-        user = self.get_user(user_id)
-        groups = user.memberships.list(type='Namespace', get_all=True)
+    def get_user_groups(self, user: User) -> list[Group]:
+        """Возвращает группы пользователя."""
+        groups = user.memberships.list(get_all=True, type='Namespace')
         groups = list(map(lambda g: self.get_group(g.source_id), groups))
         logger.debug(
-            f'Получены группы {len(groups)} для пользователя с ID={user_id}'
+            f'Получены группы {len(groups)} для пользователя {user.username}'
         )
         return groups
 
@@ -317,10 +319,12 @@ class GitLabClient:
         return results
 
     @delay
-    def get_group_members(self, group_id: int) -> list[GroupMember]:
-        """Возвращает участников группы по ID группы."""
-        group = self.get_group(group_id)
+    def get_group_members(self, group: Group) -> list[GroupMember]:
+        """Возвращает участников группы."""
         members = group.members_all.list(get_all=True)
+        logger.debug(
+            f'Получены участники {len(members)} для группы {group.full_path}'
+        )
         return members
 
     @delay
