@@ -2,8 +2,9 @@ from colorama import init
 from gitlab import GitlabGetError
 from loguru import logger
 
+from core.enums import UserState
 from core.models import ColorModel
-from core.user_service import UserService, UserState
+from core.user_service import UserService
 from infrastructure.logger_client import Logger
 
 
@@ -90,7 +91,7 @@ class ConsoleManager:
         if user_id == 0:
             return
 
-        user = self._user_service.get_users(user_id)[0]
+        user = self._user_service.get_user_info(user_id)
         if user.error_msg:
             self.log.info(
                 f'{self.c.red}При получении пользователя произошла ошибка: '
@@ -98,9 +99,6 @@ class ConsoleManager:
             )
             self._user_service.state = UserState.USERS_GET_USER
             return
-
-        projects = self._user_service.get_user_projects(user.id)
-        groups = self._user_service.get_user_groups(user.id)
 
         self.log.info(f'\n{self.c.bold}Информация:{self.c.no}')
         self.log.info(f'  {self.c.blue}ID: {self.c.no}{user.id}')
@@ -125,15 +123,15 @@ class ConsoleManager:
             f'  {self.c.blue}Sign in count: {self.c.no}{user.sign_in_count}'
         )
 
-        if not projects:
+        if not user.projects:
             self.log.info(f'  {self.c.blue}User projects:{self.c.no} -')
         else:
-            max_length_id = max(map(lambda p: len(str(p.id)), projects))
+            max_length_id = max(map(lambda p: len(str(p.id)), user.projects))
             max_length_name = max(
-                map(lambda p: len(p.name_with_namespace), projects)
+                map(lambda p: len(p.name_with_namespace), user.projects)
             )
             self.log.info(f'  {self.c.blue}User projects:{self.c.no}')
-            for p in projects:
+            for p in user.projects:
                 msg = (
                     f'    {self.c.blue}ID: {self.c.no}'
                     f'{p.id:<{max_length_id}}{self.c.yellow} | {self.c.no}'
@@ -149,13 +147,13 @@ class ConsoleManager:
                     )
                 self.log.info(msg)
 
-        if not groups:
-            self.log.info(f'  {self.c.blue}User groups: -{self.c.no}')
+        if not user.groups:
+            self.log.info(f'  {self.c.blue}User groups:{self.c.no} -')
         else:
-            max_length_id = max(map(lambda g: len(str(g.id)), groups))
-            max_length_name = max(map(lambda g: len(g.full_path), groups))
+            max_length_id = max(map(lambda g: len(str(g.id)), user.groups))
+            max_length_name = max(map(lambda g: len(g.full_path), user.groups))
             self.log.info(f'  {self.c.blue}User groups:{self.c.no}')
-            for g in groups:
+            for g in user.groups:
                 self.log.info(
                     f'    {self.c.blue}ID: {self.c.no}'
                     f'{g.id:<{max_length_id}}{self.c.yellow} | {self.c.no}'
@@ -354,6 +352,7 @@ class ConsoleManager:
         max_subgroup_length_name = max(
             subgroups_info, key=lambda x: x[1], default=(0, 0)
         )[1]
+        self.log.info(f'\n{self.c.bold}Структура групп:{self.c.no}')
         for group in groups:
             self.log.info(
                 f'{self.c.blue}ID: {self.c.no}'
@@ -448,7 +447,7 @@ class ConsoleManager:
         if group_id == 0:
             return
 
-        group = self._user_service.get_group(group_id)
+        group = self._user_service.get_group(group_id, get_members=True)
         if group.error_msg:
             self.log.info(
                 f'{self.c.red}При получении группы {group_id} произошла '
@@ -457,8 +456,7 @@ class ConsoleManager:
             self._user_service.state = UserState.GROUPS_GET_MEMBERS
             return
 
-        members = self._user_service.get_group_members(group_id)
-        for member in members:
+        for member in group.members:
             color = self.c.blue if member.state == 'active' else self.c.red
             self.log.info(
                 f'{color}ID: {self.c.no}{member.id} | '
@@ -469,7 +467,7 @@ class ConsoleManager:
         self.log.info('\nСкопировать участников? (1 - да, 0 - нет):')
         choice = int(input('> '))
         if choice == 1:
-            count_cache_users = self._user_service.cache_users(*members)
+            count_cache_users = self._user_service.cache_users(*group.members)
             self.log.info(
                 f'{self.c.green}Кол-во скопированных участников: '
                 f'{count_cache_users}{self.c.no}'
@@ -488,14 +486,14 @@ class ConsoleManager:
         if group_id == 0:
             return
 
-        group = self._user_service.get_group(group_id)
-        if group.error_msg:
-            self.log.info(
-                f'{self.c.red}При добавлении группы {group_id} произошла '
-                f'ошибка: {group.error_msg}{self.c.no}'
-            )
-            self._user_service.state = UserState.GROUPS_ADD_MEMBER
-            return
+        # group = self._user_service.get_group(group_id)
+        # if group.error_msg:
+        #     self.log.info(
+        #         f'{self.c.red}При получении группы {group_id} произошла '
+        #         f'ошибка: {group.error_msg}{self.c.no}'
+        #     )
+        #     self._user_service.state = UserState.GROUPS_ADD_MEMBER
+        #     return
 
         self._update_users(
             string_menu='Добавить скопированных пользователей',
@@ -521,14 +519,14 @@ class ConsoleManager:
         if group_id == 0:
             return
 
-        group = self._user_service.get_group(group_id)
-        if group.error_msg:
-            self.log.info(
-                f'{self.c.red}При удалении группы {group_id} '
-                f'произошла ошибка: {group.error_msg}{self.c.no}'
-            )
-            self._user_service.state = UserState.GROUPS_DELETE_MEMBER
-            return
+        # group = self._user_service.get_group(group_id)
+        # if group.error_msg:
+        #     self.log.info(
+        #         f'{self.c.red}При удалении группы {group_id} '
+        #         f'произошла ошибка: {group.error_msg}{self.c.no}'
+        #     )
+        #     self._user_service.state = UserState.GROUPS_DELETE_MEMBER
+        #     return
 
         self._update_users(
             string_menu='Удалить скопированных пользователей из группы',
@@ -596,11 +594,13 @@ class ConsoleManager:
             f'{self.c.grey}Получение структуры проектов...{self.c.no}'
         )
         projects_structure = self._user_service.get_projects_structure()
+
+        self.log.info(f'\n{self.c.bold}Структура проектов:{self.c.no}')
         for ps in projects_structure:
             self.log.info(
-                f'{self.c.blue}ID: {self.c.no}{ps.project.id} | '
+                f'{self.c.blue}ID: {self.c.no}{ps.id} | '
                 f'{self.c.blue}Name: {self.c.no}'
-                f'{ps.project.name_with_namespace}'
+                f'{ps.name_with_namespace}'
             )
 
             if not ps.members:
@@ -801,7 +801,7 @@ class ConsoleManager:
         if project_id == 0:
             return
 
-        project = self._user_service.get_projects(project_id)[0]
+        project = self._user_service.get_project_info(project_id)
         if project.error_msg:
             self.log.info(
                 f'{self.c.red}При получении проекта {project_id} '
@@ -887,8 +887,10 @@ class ConsoleManager:
         if group_id == 0:
             return
 
+        self._user_service.set_course_order(course)
+
         self.log.info(f'{self.c.grey}Получение данных из GitLab...{self.c.no}')
-        self._user_service.get_data_from_gitlab(group_id, course)
+        self._user_service.get_data_from_gitlab(group_id)
         self.log.info(f'{self.c.green}Данные из GitLab получены{self.c.no}')
 
         self.log.info(f'{self.c.grey}Создание отчета...{self.c.no}')

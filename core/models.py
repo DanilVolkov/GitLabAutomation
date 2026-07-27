@@ -12,7 +12,7 @@ class ColorModel:
     blue: str = '<blue>'
     green: str = '<green>'
     yellow: str = '<yellow>'
-    grey: str = '<dim>'
+    grey: str = '<fg #808080>'
     red: str = '<red>'
     bold: str = '<bold>'
 
@@ -20,7 +20,7 @@ class ColorModel:
 @dataclass
 class BaseModel:
     id: int
-    error_msg: str = None
+    error_msg: str | None = None
 
 
 @dataclass
@@ -32,6 +32,8 @@ class UserModel(BaseModel):
     last_activity: datetime | None = None
     highest_role: int | None = None
     sign_in_count: int | None = None
+    projects: list[ProjectModel] = None
+    groups: list[GroupModel] = None
 
 
 @dataclass
@@ -54,6 +56,7 @@ class SubGroupModel(BaseGroupModel):
 
 @dataclass
 class GroupModel(BaseGroupModel):
+    members: list[MemberModel] = None
     count_members: int = None
     subgroups: list[SubGroupModel] = None
 
@@ -67,18 +70,16 @@ class ProjectGroupModel(BaseGroupModel):
 class ProjectModel(BaseModel):
     name: str = None
     name_with_namespace: str = None
-
-
-@dataclass
-class UserProjectModel(ProjectModel):
     forked_from_project: ProjectModel | None = None
+    members: list[MemberModel] = None
+    groups: list[ProjectGroupModel] = None
 
 
-@dataclass
-class ProjectStructureModel:
-    project: ProjectModel
-    members: list[MemberModel]
-    groups: list[ProjectGroupModel]
+# @dataclass
+# class ProjectStructureModel:
+#     project: ProjectModel
+#     members: list[MemberModel]
+#     groups: list[ProjectGroupModel]
 
 
 @dataclass
