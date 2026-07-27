@@ -71,18 +71,15 @@ class ProjectModel(BaseModel):
     name: str = None
     name_with_namespace: str = None
     forked_from_project: ProjectModel | None = None
+    members: list[MemberModel] = None
+    groups: list[ProjectGroupModel] = None
 
 
 # @dataclass
-# class UserProjectModel(ProjectModel):
-#     forked_from_project: ProjectModel | None = None
-
-
-@dataclass
-class ProjectStructureModel:
-    project: ProjectModel
-    members: list[MemberModel]
-    groups: list[ProjectGroupModel]
+# class ProjectStructureModel:
+#     project: ProjectModel
+#     members: list[MemberModel]
+#     groups: list[ProjectGroupModel]
 
 
 @dataclass

@@ -1,13 +1,14 @@
+from loguru import logger
+
 from core.error_msg import ErrorMessage
-from core.models import ProjectModel
+from core.models import MemberModel, ProjectGroupModel, ProjectModel
 from infrastructure.gitlab_client import GitLabClient
 
 
 class Project:
-    def __init__(self, gitlab_client: GitLabClient, admin_ids: list[int]):
+    def __init__(self, gitlab_client: GitLabClient):
         self._gitlab_client = gitlab_client
         self.get_error_msg = ErrorMessage().get_error_message
-        # self._admin_ids = admin_ids
         self.__cache_projects = None
 
     def cache_projects(self, *projects):
@@ -21,7 +22,7 @@ class Project:
 
     def get_project_info(self, project_id: int) -> ProjectModel:
         """Возвращает информацию о проекте."""
-        project = self._gitlab_client.get_project(project_id)
+        project = self._gitlab_client.get_project_info(project_id)
         return ProjectModel(
             id=project.id,
             name=project.name,
@@ -43,14 +44,21 @@ class Project:
             )
         )
 
-    def get_project_members(
-        self, project_id: int
+    def _get_project_members(
+        self, project: Project
     ) -> dict[str, list[MemberModel | ProjectGroupModel]]:
+        """Получение участников проекта и групп проекта.
+
+        Args:
+            project: Проект.
+
+        Returns:
+            Словарь с участниками проекта и группами проекта.
+        """
         results = {'members': [], 'groups': []}
 
-        for key, values in self._gitlab_client.get_project_members(
-            project_id
-        ).items():
+        project_members = self._gitlab_client.get_project_members(project)
+        for key, values in project_members.items():
             if key == 'members':
                 results['members'].extend(
                     MemberModel(
@@ -73,20 +81,41 @@ class Project:
                 )
         return results
 
-    def get_projects_structure(self) -> list[ProjectStructureModel]:
+    def get_project_members(
+        self, project_id: int
+    ) -> dict[str, list[MemberModel | ProjectGroupModel]]:
+        """Получение участников проекта и групп проекта.
+
+        Args:
+            project_id: ID проекта.
+
+        Returns:
+            Словарь с участниками проекта и группами проекта.
+        """
+        project = self._gitlab_client.get_project_info(project_id)
+        return self._get_project_members(project)
+
+    def get_projects_structure(self) -> list[ProjectModel]:
         """Возвращает список проектов с участниками проекта, группами и
         участниками групп.
         """
         results = []
-        for project in self.get_projects():
-            project_members = self.get_project_members(project.id)
+        projects = self._gitlab_client.get_projects()
+        logger.debug(f'Получены проекты в кол-ве {len(projects)}')
+        for p in projects:
+            project_members = self._get_project_members(p)
+            p.members = project_members['members']
+            p.groups = project_members['groups']
             results.append(
-                ProjectStructureModel(
-                    project=project,
+                ProjectModel(
+                    id=p.id,
+                    name=p.name,
+                    name_with_namespace=p.name_with_namespace,
                     members=project_members['members'],
                     groups=project_members['groups'],
                 )
             )
+
         return results
 
     def _update_group_in_projects(
@@ -117,9 +146,10 @@ class Project:
                     func(group_id, project_id)
                 projects.append(ProjectModel(id=project_id))
             except Exception as e:
-                error_msg = self._get_error_message(e)
                 projects.append(
-                    ProjectModel(id=project_id, error_msg=error_msg)
+                    ProjectModel(
+                        id=project_id, error_msg=self.get_error_msg(e)
+                    )
                 )
         return projects
 
@@ -131,6 +161,7 @@ class Project:
         Args:
             group_id: ID группы.
             project_ids: ID проектов.
+            access_level: Уровень полномочий группы в проекте.
 
         Returns:
             Список id проектов.
@@ -185,16 +216,15 @@ class Project:
                     project_id, user_id
                 )
                 self._gitlab_client.set_settings_for_project(
-                    forked_project.id, branch_name
+                    forked_project, branch_name
                 )
                 forked_projects.append((
                     ProjectModel(id=forked_project.id),
                     user_id,
                 ))
             except Exception as e:
-                error_msg = self._get_error_message(e)
                 forked_projects.append((
-                    ProjectModel(id=0, error_msg=error_msg),
+                    ProjectModel(id=0, error_msg=self.get_error_msg(e)),
                     user_id,
                 ))
         return forked_projects

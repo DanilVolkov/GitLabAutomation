@@ -27,11 +27,7 @@ if __name__ == '__main__':
     gitlab_client.connect()
 
     user_service = UserService(
-        gitlab_client,
-        list(map(int, env('ADMIN_IDS').split(','))),
-        env('STUDENTS_FILE_BASE_PYTHON'),
-        env('DEADLINES_FILE_BASE_PYTHON'),
-        env('EXCEL_ORDER_BASE_PYTHON'),
+        gitlab_client, list(map(int, env('ADMIN_IDS').split(',')))
     )
     app = ConsoleManager(user_service, log)
     app.run()

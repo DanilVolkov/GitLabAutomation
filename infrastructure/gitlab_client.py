@@ -57,7 +57,7 @@ class GitLabClient:
             ) from e
 
     @delay
-    def get_user(self, user_id: int) -> User:
+    def get_user_info(self, user_id: int) -> User:
         """Возвращает объект пользователя по его ID."""
         try:
             user = self._gl.users.get(user_id)
@@ -85,7 +85,9 @@ class GitLabClient:
             get_all=True, order_by='name', sort='asc'
         )
         if all_obj:
-            projects = list(map(lambda p: self.get_project(p.id), projects))
+            projects = list(
+                map(lambda p: self.get_project_info(p.id), projects)
+            )
         logger.debug(
             f'Получены проекты {len(projects)} для пользователя '
             f'{user.username}'
@@ -191,7 +193,7 @@ class GitLabClient:
             user_id: ID пользователя.
         """
         try:
-            user = self.get_user(user_id)
+            user = self.get_user_info(user_id)
             user.block()
             logger.debug(
                 f'Пользователь {user.username} ({user.id}) заблокирован'
@@ -217,7 +219,7 @@ class GitLabClient:
             user_id: ID пользователя.
         """
         try:
-            user = self.get_user(user_id)
+            user = self.get_user_info(user_id)
             user.unblock()
             logger.debug(
                 f'Пользователь {user.username} ({user.id}) разблокирован'
@@ -387,7 +389,7 @@ class GitLabClient:
             raise
 
     @delay
-    def get_project(self, project_id: int) -> Project:
+    def get_project_info(self, project_id: int) -> Project:
         """Возвращает проект."""
         try:
             project = self._gl.projects.get(project_id)
@@ -415,11 +417,14 @@ class GitLabClient:
         return projects
 
     @delay
-    def get_project_members(self, project_id: int) -> dict[str, Any]:
+    def get_project_members(self, project: Project) -> dict[str, Any]:
         """Возвращает группы проекта и прямых участников проекта."""
-        project = self.get_project(project_id)
         members = project.members.list(get_all=True)
         groups = project.shared_with_groups
+        logger.debug(
+            f'Получены участники {len(members)} и группы {len(groups)} '
+            f'проекта {project.name_with_namespace}'
+        )
         return {'members': members, 'groups': groups}
 
     @delay
@@ -439,7 +444,7 @@ class GitLabClient:
             else:
                 access_level = gitlab.const.AccessLevel.REPORTER
 
-            project = self.get_project(project_id)
+            project = self.get_project_info(project_id)
             project.share(group_id, access_level)
             logger.debug(
                 f'Группа с ID={group_id} добавлена в проект '
@@ -467,7 +472,7 @@ class GitLabClient:
             project_id: ID проекта.
         """
         try:
-            project = self.get_project(project_id)
+            project = self.get_project_info(project_id)
             project.unshare(group_id)
             logger.debug(
                 f'Группа с ID={group_id} удалена из проекта '
@@ -498,8 +503,8 @@ class GitLabClient:
             Форкнутый проект.
         """
         try:
-            project = self.get_project(project_id)
-            user = self.get_user(user_id)
+            project = self.get_project_info(project_id)
+            user = self.get_user_info(user_id)
             forked_project = project.forks.create({
                 'name': project.name,
                 'namespace': user.username,
@@ -507,7 +512,7 @@ class GitLabClient:
             })
             attempts = 0
             max_attempts = 5
-            forked_project = self.get_project(forked_project.id)
+            forked_project = self.get_project_info(forked_project.id)
             while forked_project.attributes.get('import_status') != 'finished':
                 if attempts > max_attempts:
                     raise GitlabError('Превышено ожидание форка проекта')
@@ -535,15 +540,14 @@ class GitLabClient:
             raise
 
     @delay
-    def set_settings_for_project(self, project_id: int, branch_name: str):
+    def set_settings_for_project(self, project: Project, branch_name: str):
         """Устанавливает определенные правила в проекте.
 
         Args:
-            project_id: ID проекта.
+            project: Проект.
             branch_name: Название ветки в проекте.
         """
         try:
-            project = self.get_project(project_id)
             project.merge_requests_access_level = 'enabled'
             project.only_allow_merge_if_pipeline_succeeds = True
             project.only_allow_merge_if_all_discussions_are_resolved = True
@@ -553,15 +557,27 @@ class GitLabClient:
                 'branch': branch_name,
                 'ref': 'main',
             })
-            logger.debug(f'Произведена настройка проекта с ID={project_id}')
+            logger.debug(
+                f'Произведена настройка проекта {project.name_with_namespace}'
+            )
         except GitlabError as e:
             logger.error(
-                f'Возникла ошибка настройке проекта с ID={project_id}: '
+                f'Возникла ошибка настройке проекта с ID={project.id}: '
                 f'{e.error_message}'
             )
             raise
         except Exception as e:
             logger.error(
-                f'Возникла ошибка настройке проекта с ID={project_id}: {e}'
+                f'Возникла ошибка настройке проекта с ID={project.id}: {e}'
             )
             raise
+
+    @staticmethod
+    def get_project_mr(project: Project):
+        """Получает список MR в проекте."""
+        return project.mergerequests.list(state='all', target_branch='main')
+
+    @staticmethod
+    def get_project_pipelines(project: Project):
+        """Получает список pipeline в проекте."""
+        return project.pipelines.list(get_all=True, sort='desc', per_page=1)

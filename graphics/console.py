@@ -594,11 +594,13 @@ class ConsoleManager:
             f'{self.c.grey}Получение структуры проектов...{self.c.no}'
         )
         projects_structure = self._user_service.get_projects_structure()
+
+        self.log.info(f'\n{self.c.bold}Структура проектов:{self.c.no}')
         for ps in projects_structure:
             self.log.info(
-                f'{self.c.blue}ID: {self.c.no}{ps.project.id} | '
+                f'{self.c.blue}ID: {self.c.no}{ps.id} | '
                 f'{self.c.blue}Name: {self.c.no}'
-                f'{ps.project.name_with_namespace}'
+                f'{ps.name_with_namespace}'
             )
 
             if not ps.members:
@@ -799,7 +801,7 @@ class ConsoleManager:
         if project_id == 0:
             return
 
-        project = self._user_service.get_projects(project_id)[0]
+        project = self._user_service.get_project_info(project_id)
         if project.error_msg:
             self.log.info(
                 f'{self.c.red}При получении проекта {project_id} '
@@ -885,8 +887,10 @@ class ConsoleManager:
         if group_id == 0:
             return
 
+        self._user_service.set_course_order(course)
+
         self.log.info(f'{self.c.grey}Получение данных из GitLab...{self.c.no}')
-        self._user_service.get_data_from_gitlab(group_id, course)
+        self._user_service.get_data_from_gitlab(group_id)
         self.log.info(f'{self.c.green}Данные из GitLab получены{self.c.no}')
 
         self.log.info(f'{self.c.grey}Создание отчета...{self.c.no}')

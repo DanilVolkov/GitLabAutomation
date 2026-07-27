@@ -58,7 +58,7 @@ class User:
 
     def get_user_info(self, user_id: int) -> UserModel:
         """Получает информацию о пользователе."""
-        user = self._gitlab_client.get_user(user_id)
+        user = self._gitlab_client.get_user_info(user_id)
         user_info = self._convert_user_to_user_model(user)
 
         projects = self.get_user_projects(user)
