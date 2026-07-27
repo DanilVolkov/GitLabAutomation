@@ -3,8 +3,6 @@ from datetime import datetime
 
 from openpyxl.styles import PatternFill
 
-# TODO: реализовать поиск группы и проекта пользователя (после раннера)
-
 
 @dataclass
 class ColorModel:
