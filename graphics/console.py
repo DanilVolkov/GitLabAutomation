@@ -37,7 +37,7 @@ class ConsoleManager:
                 self._user_service.state = UserState.ORDER
             case 5:
                 self.log.info(
-                    '\n=================='
+                    '\n\n=================='
                     '\n До новых встреч!'
                     '\n=================='
                 )
@@ -958,7 +958,7 @@ class ConsoleManager:
                 logger.error(f'Неверный формат ввода: {e}')
             except KeyboardInterrupt:
                 self.log.info(
-                    '\n=================='
+                    '\n\n=================='
                     '\n До новых встреч!'
                     '\n=================='
                 )
