@@ -101,23 +101,26 @@ class Order:
                     latest_mr = mrs[0]
 
                 pipelines = self._gitlab_client.get_project_pipelines(p)
-                latest_pipeline = None
-                if pipelines:
-                    latest_pipeline = pipelines[0]
+                mr_pipeline = None
+                if latest_mr:
+                    for p in pipelines:
+                        if p.sha == latest_mr.sha:
+                            mr_pipeline = p
+                            break
 
                 logger.debug(
                     f'  MR | {latest_mr.state if latest_mr else None}'
                 )
                 logger.debug(
                     f'  Pipeline | '
-                    f'{latest_pipeline.status if latest_pipeline else None}'
+                    f'{mr_pipeline.status if mr_pipeline else None}'
                 )
 
                 if latest_mr:
                     user_order.homeworks[project_name]['mr'] = latest_mr.state
 
-                if latest_pipeline:
-                    jobs = latest_pipeline.jobs.list(all=True)
+                if mr_pipeline:
+                    jobs = mr_pipeline.jobs.list(all=True)
                     filtered_jobs = list(
                         filter(
                             lambda j: 'tests' in j.name or 'lint' in j.name,
@@ -149,11 +152,11 @@ class Order:
                 if (
                     latest_mr
                     and latest_mr.state in ['opened', 'merged']
-                    and latest_pipeline
+                    and mr_pipeline
                     # and latest_pipeline.status == 'success'
                 ):
                     pipeline_datetime = datetime.fromisoformat(
-                        latest_pipeline.created_at
+                        mr_pipeline.created_at
                     )
                     hw_deadline = hw_deadlines.get(project_name)
                     if hw_deadline:
@@ -163,6 +166,10 @@ class Order:
                             user_order.homeworks[project_name]['t'] = 1
                         else:
                             user_order.homeworks[project_name]['t'] = 0
+                        logger.debug(
+                            f'  deadline: '
+                            f'{user_order.homeworks[project_name]["t"]}'
+                        )
 
             except Exception as e:
                 user_order.error_msg = str(e)

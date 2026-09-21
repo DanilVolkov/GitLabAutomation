@@ -178,6 +178,29 @@ class ExcelOrder:
 
                     if key.isdigit() and difficult:
                         result = 0 if value == 'failed' else difficult
+                    # Дедлайн засчитывается, если выполнены все обязательные
+                    # задачи
+                    elif key == 't' and isinstance(value, int) and value == 1:
+                        tasks_result = {
+                            int(k): v[0]
+                            for k, v in hw_pipe.items()
+                            if k.isdigit()
+                        }
+                        tasks_difficult = {
+                            k: v['difficult']
+                            for k, v in self.table_columns.homeworks[
+                                hw_num
+                            ].tasks.items()
+                        }
+                        result = value
+                        for task, diff in tasks_difficult.items():
+                            if (
+                                task in tasks_result
+                                and tasks_result[task] != 's'
+                                and diff == 1
+                            ):
+                                result = 0
+                                break
                     else:
                         if isinstance(value, str):
                             if value == 'success':
