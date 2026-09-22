@@ -20,10 +20,11 @@ class Logger:
 
         if level != 'INFO':
             logger.add(
-                sys.stdout,
+                sys.stderr,
                 level=level,
                 filter=lambda record: record['level'].name != 'INFO',
                 colorize=True,
+                format="<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
             )
 
         log_dir = Path(path).parent

@@ -511,13 +511,13 @@ class GitLabClient:
                 'visibility': 'private',
             })
             attempts = 0
-            max_attempts = 5
+            max_attempts = 10
             forked_project = self.get_project_info(forked_project.id)
             while forked_project.attributes.get('import_status') != 'finished':
                 if attempts > max_attempts:
                     raise GitlabError('Превышено ожидание форка проекта')
                 attempts += 1
-                time.sleep(1)
+                time.sleep(0.2)
                 forked_project.refresh()
             logger.debug(
                 f"Сделан форк проекта '{project.name_with_namespace}' "
