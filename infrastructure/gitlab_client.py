@@ -12,8 +12,9 @@ from gitlab.v4.objects import (
     User,
     UserProject,
 )
-from loguru import logger
 from requests import ConnectTimeout
+
+from core.enums import C
 
 
 class GitLabClient:
@@ -61,18 +62,21 @@ class GitLabClient:
         """Возвращает объект пользователя по его ID."""
         try:
             user = self._gl.users.get(user_id)
-            logger.debug(f'Получен пользователь: {user.username}')
             return user
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при получении пользователя с ID={user_id}: '
                 f'{e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при получении пользователя с ID={user_id}: '
                 f'{e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -88,17 +92,17 @@ class GitLabClient:
             projects = list(
                 map(lambda p: self.get_project_info(p.id), projects)
             )
-        logger.debug(
-            f'Получены проекты {len(projects)} для пользователя '
-            f'{user.username}'
-        )
+        # print(
+        #     f'Получены проекты {len(projects)} для пользователя '
+        #     f'{user.username}'
+        # )
         return projects
 
     def get_user_groups(self, user: User) -> list[Group]:
         """Возвращает группы пользователя."""
         groups = user.memberships.list(get_all=True, type='Namespace')
         groups = list(map(lambda g: self.get_group(g.source_id), groups))
-        logger.debug(
+        print(
             f'Получены группы {len(groups)} для пользователя {user.username}'
         )
         return groups
@@ -138,7 +142,7 @@ class GitLabClient:
         # таким образом запросит у пользователя смену пароля при 1 входе
         user.password = password
         user.save()
-        logger.debug(f'Создан пользователь: {username}')
+        print(f'Создан пользователь: {username}')
         return user
 
     def create_users(self, count_users: int) -> list[User]:
@@ -155,9 +159,11 @@ class GitLabClient:
                 )
                 users.append(user)
             except Exception as e:
-                logger.error(
+                print(
+                    f'{C.RED}'
                     f'Произошла ошибка при добавлении пользователя '
                     f"'user_{i}': {e}"
+                    f'{C.RESET}'
                 )
                 raise
         return users
@@ -171,17 +177,21 @@ class GitLabClient:
         """
         try:
             self._gl.users.delete(user_id)
-            logger.debug(f'Пользователь {user_id} удален')
+            print(f'Пользователь {user_id} удален')
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при удалении пользователя с ID={user_id}: '
                 f'{e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при удалении пользователя с ID={user_id}: '
                 f'{e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -195,19 +205,21 @@ class GitLabClient:
         try:
             user = self.get_user_info(user_id)
             user.block()
-            logger.debug(
-                f'Пользователь {user.username} ({user.id}) заблокирован'
-            )
+            print(f'Пользователь {user.username} ({user.id}) заблокирован')
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при блокировке пользователя с ID={user_id}: '
                 f'{e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при блокировке пользователя с ID={user_id}: '
                 f'{e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -221,19 +233,21 @@ class GitLabClient:
         try:
             user = self.get_user_info(user_id)
             user.unblock()
-            logger.debug(
-                f'Пользователь {user.username} ({user.id}) разблокирован'
-            )
+            print(f'Пользователь {user.username} ({user.id}) разблокирован')
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при разблокировке пользователя с '
                 f'ID={user_id}: {e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при разблокировке пользователя с '
                 f'ID={user_id}: {e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -249,11 +263,13 @@ class GitLabClient:
         """
         try:
             group = self._gl.groups.get(group_id)
-            logger.debug(f'Получена группа: {group.full_path}')
+            print(f'Получена группа: {group.full_path}')
             return group
         except GitlabGetError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при получении группы с ID={group_id}: {e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -270,7 +286,7 @@ class GitLabClient:
             'name': name,
             'path': name.replace(' ', '_').lower(),
         })
-        logger.debug(f'Создана группа {group.id}: {group.full_path}')
+        print(f'Создана группа {group.id}: {group.full_path}')
         return group
 
     def create_subgroup(
@@ -290,7 +306,7 @@ class GitLabClient:
             'path': name.replace(' ', '_').lower(),
             'parent_id': parent_group_id,
         })
-        logger.debug(f'Создана подгруппа {subgroup.id}: {subgroup.full_path}')
+        print(f'Создана подгруппа {subgroup.id}: {subgroup.full_path}')
         return subgroup
 
     def delete_group(self, group_id: int):
@@ -301,7 +317,7 @@ class GitLabClient:
         """
 
         self._gl.groups.delete(group_id)
-        logger.debug(f'Удалена группа {group_id}')
+        print(f'Удалена группа {group_id}')
 
     def get_group_structure(self) -> dict[Group, list[Group]]:
         """Возвращает словарь со списком групп и их подгрупп."""
@@ -324,7 +340,7 @@ class GitLabClient:
     def get_group_members(self, group: Group) -> list[GroupMember]:
         """Возвращает участников группы."""
         members = group.members_all.list(get_all=True)
-        logger.debug(
+        print(
             f'Получены участники {len(members)} для группы {group.full_path}'
         )
         return members
@@ -343,20 +359,24 @@ class GitLabClient:
                 'user_id': user_id,
                 'access_level': gitlab.const.AccessLevel.DEVELOPER,
             })
-            logger.debug(
+            print(
                 f'Пользователь с ID={user_id} добавлен в группу '
                 f'{group.full_path}'
             )
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при добавлении в группу {group.full_path} '
                 f'пользователя с ID={user_id}: {e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при добавлении в группу {group.full_path} '
                 f'пользователя с ID={user_id}: {e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -371,20 +391,24 @@ class GitLabClient:
         group = self.get_group(group_id)
         try:
             group.members.delete(user_id)
-            logger.debug(
+            print(
                 f'Пользователь с ID={user_id} удален из группы '
                 f'{group.full_path}'
             )
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при удалении пользователя с ID={user_id} из '
                 f'группы {group.full_path}: {e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при удалении пользователя с ID={user_id} из '
                 f'группы {group.full_path}: {e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -393,18 +417,22 @@ class GitLabClient:
         """Возвращает проект."""
         try:
             project = self._gl.projects.get(project_id)
-            logger.debug(f'Получен проект {project.name_with_namespace}')
+            # print(f'Получен проект {project.name_with_namespace}')
             return project
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при получении проекта по ID={project_id}: '
                 f'{e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при получении пользователя по '
                 f'ID={project_id}: {e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -421,7 +449,7 @@ class GitLabClient:
         """Возвращает группы проекта и прямых участников проекта."""
         members = project.members.list(get_all=True)
         groups = project.shared_with_groups
-        logger.debug(
+        print(
             f'Получены участники {len(members)} и группы {len(groups)} '
             f'проекта {project.name_with_namespace}'
         )
@@ -446,20 +474,24 @@ class GitLabClient:
 
             project = self.get_project_info(project_id)
             project.share(group_id, access_level)
-            logger.debug(
+            print(
                 f'Группа с ID={group_id} добавлена в проект '
                 f'{project.name_with_namespace} ({project.id})'
             )
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при добавлении группы с ID={group_id} '
                 f'в проект с ID={project_id}: {e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при добавлении группы с ID={group_id} '
                 f'в проект с ID={project_id}: {e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -474,20 +506,24 @@ class GitLabClient:
         try:
             project = self.get_project_info(project_id)
             project.unshare(group_id)
-            logger.debug(
+            print(
                 f'Группа с ID={group_id} удалена из проекта '
                 f'{project.name_with_namespace} ({project.id})'
             )
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при удалении группы с ID={group_id} '
                 f'из проекта с ID={project_id}: {e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при удалении группы с ID={group_id} '
                 f'из проекта с ID={project_id}: {e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -519,7 +555,7 @@ class GitLabClient:
                 attempts += 1
                 time.sleep(0.2)
                 forked_project.refresh()
-            logger.debug(
+            print(
                 f"Сделан форк проекта '{project.name_with_namespace}' "
                 f'с ID={project_id} для '
                 f'пользователя c ID={user_id}. ID нового проекта: '
@@ -527,15 +563,19 @@ class GitLabClient:
             )
             return forked_project
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при форке проекта с ID={project_id} '
                 f'для пользователя с ID={user_id}: {e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка при форке проекта с ID={project_id} '
                 f'для пользователя с ID={user_id}: {e}'
+                f'{C.RESET}'
             )
             raise
 
@@ -557,18 +597,22 @@ class GitLabClient:
                 'branch': branch_name,
                 'ref': 'main',
             })
-            logger.debug(
+            print(
                 f'Произведена настройка проекта {project.name_with_namespace}'
             )
         except GitlabError as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка настройке проекта с ID={project.id}: '
                 f'{e.error_message}'
+                f'{C.RESET}'
             )
             raise
         except Exception as e:
-            logger.error(
+            print(
+                f'{C.RED}'
                 f'Возникла ошибка настройке проекта с ID={project.id}: {e}'
+                f'{C.RESET}'
             )
             raise
 

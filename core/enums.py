@@ -1,3 +1,8 @@
+from enum import StrEnum
+
+from colorama import Fore, Style
+
+
 class UserState:
     MAIN_MENU = 0
     USERS = 2
@@ -22,3 +27,19 @@ class UserState:
     PROJECTS_DELETE_GROUP = 45
     PROJECTS_FORK = 46
     ORDER = 5
+
+
+class C(StrEnum):
+    # Цвета текста
+    RED = Fore.RED
+    GREEN = Fore.GREEN
+    YELLOW = Fore.YELLOW
+    BLUE = Fore.BLUE
+    MAGENTA = Fore.MAGENTA
+    CYAN = Fore.CYAN
+    WHITE = Fore.WHITE
+    BLACK = Fore.BLACK
+    # Стили
+    BOLD = Style.BRIGHT
+    DIM = Style.DIM
+    RESET = Style.RESET_ALL

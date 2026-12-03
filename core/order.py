@@ -5,9 +5,9 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 
 from environs import Env
-from loguru import logger
 from openpyxl import load_workbook
 
+from core.enums import C
 from core.models import MemberModel, UserOrderModel
 from graphics.excel_order import ExcelOrder
 from infrastructure.gitlab_client import GitLabClient
@@ -49,7 +49,7 @@ class Order:
 
             return students_mapping
         except Exception as e:
-            logger.error(e)
+            print(f'{C.RED}{e}{C.RESET}')
         finally:
             wb.close()
 
@@ -75,7 +75,7 @@ class Order:
 
             return deadline_mapping
         except Exception as e:
-            logger.error(e)
+            print(f'{C.RED}{e}{C.RESET}')
         finally:
             wb.close()
 
@@ -93,7 +93,7 @@ class Order:
                     'mr': None,
                 }
 
-                logger.debug(f'Анализ "{p.name}"...')
+                print(f'Анализ {p.name}...')
 
                 mrs = self._gitlab_client.get_project_mr(p)
                 latest_mr = None
@@ -108,10 +108,8 @@ class Order:
                             mr_pipeline = p
                             break
 
-                logger.debug(
-                    f'  MR | {latest_mr.state if latest_mr else None}'
-                )
-                logger.debug(
+                print(f'  MR | {latest_mr.state if latest_mr else None}')
+                print(
                     f'  Pipeline | '
                     f'{mr_pipeline.status if mr_pipeline else None}'
                 )
@@ -137,17 +135,15 @@ class Order:
                                     task_number
                                 ] = filtered_job.status
                             else:
-                                logger.warning(
-                                    f'Номер дз не распознан: '
-                                    f'{filtered_job.name}'
+                                print(
+                                    f'{C.YELLOW}Номер дз не распознан: '
+                                    f'{filtered_job.name}{C.RESET}'
                                 )
                         if 'lint' in filtered_job.name:
                             user_order.homeworks[project_name]['lint'] = (
                                 filtered_job.status
                             )
-                        logger.debug(
-                            f'  {filtered_job.name}: {filtered_job.status}'
-                        )
+                        print(f'  {filtered_job.name}: {filtered_job.status}')
 
                 if (
                     latest_mr
@@ -166,14 +162,14 @@ class Order:
                             user_order.homeworks[project_name]['t'] = 1
                         else:
                             user_order.homeworks[project_name]['t'] = 0
-                        logger.debug(
+                        print(
                             f'  deadline: '
                             f'{user_order.homeworks[project_name]["t"]}'
                         )
 
             except Exception as e:
                 user_order.error_msg = str(e)
-                logger.error(str(e))
+                print(f'{C.RED}{e}{C.RESET}')
 
     def create_excel_order(self):
         env = Env()
@@ -189,20 +185,19 @@ class Order:
         group = self._gitlab_client.get_group(group_id)
         members = self._gitlab_client.get_group_members(group)
         members = list(filter(lambda m: m.id not in self._admin_ids, members))
-        logger.debug(f'Кол-во полученных студентов в группе: {len(members)}')
+        print(f'Кол-во полученных студентов в группе: {len(members)}')
         students_mapping = self._get_data_students()
-        logger.debug(
-            f'Кол-во полученных студентов из файла: {len(students_mapping)}'
-        )
+        print(f'Кол-во полученных студентов из файла: {len(students_mapping)}')
 
         gitlab_usernames = {member.username for member in members}
         mapping_usernames = set(students_mapping.keys())
 
         if len(gitlab_usernames) != len(mapping_usernames):
             diff = gitlab_usernames ^ mapping_usernames
-            logger.warning(
-                'Обнаружено несовпадение студентов между файлом и группой:\n'
-                f'{"\n".join(diff)}'
+            print(
+                f'{C.YELLOW}Обнаружено несовпадение студентов между '
+                'файлом и группой:\n'
+                f'{"\n".join(diff)}{C.RESET}'
             )
 
         filter_members = list(
@@ -229,18 +224,16 @@ class Order:
                 homeworks={},
             )
             try:
-                logger.debug(
-                    f'Получение проектов пользователя {user.username}...'
-                )
+                print(f'Получение проектов пользователя {user.username}...')
                 projects = self._gitlab_client.get_user_projects(
                     user, all_obj=True
                 )
                 hw_projects = list(
                     filter(lambda p: project_pattern.match(p.name), projects)
                 )
-                logger.debug(
-                    f'Получено {len(projects)} проектов. '
-                    f'Из них {len(hw_projects)} дз'
+                print(
+                    f'{C.GREEN}Получено {len(projects)} проектов. '
+                    f'Из них {len(hw_projects)} дз{C.RESET}'
                 )
 
                 self._analyze_homeworks(hw_projects, user_order)
@@ -256,4 +249,4 @@ class Order:
                     )
 
             except Exception as e:
-                logger.error(str(e))
+                print(f'{C.RED}{e}{C.RESET}')

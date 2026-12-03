@@ -3,11 +3,11 @@ import os
 import re
 import shutil
 
-from loguru import logger
 from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import column_index_from_string, get_column_letter
 
+from core.enums import C
 from core.models import (
     ExcelColorModel,
     HomeworkModel,
@@ -26,10 +26,10 @@ class ExcelOrder:
         self.gitlab_url = gitlab_url
 
     def backup(self):
-        logger.debug('Создание бэкапа...')
+        print('Создание бэкапа...')
         new_path = self.path.replace('.xlsx', '') + ' backup.xlsx'
         shutil.copy2(self.path, new_path)
-        logger.debug('Бэкап создан')
+        print(f'{C.GREEN}Бэкап создан{C.RESET}')
 
     def load(self):
         if not os.path.exists(self.path):
@@ -37,10 +37,10 @@ class ExcelOrder:
 
         self._wb = load_workbook(self.path)
         self._ws = self._wb.active
-        logger.debug('Таблица загружена')
+        print(f'{C.GREEN}Таблица загружена{C.RESET}')
 
     def define_columns(self):
-        logger.debug('Анализ столбцов...')
+        print('Анализ столбцов...')
         self.table_columns = TableColumnsModel(
             full_name='A', gitlab='B', homeworks={}
         )
@@ -80,10 +80,10 @@ class ExcelOrder:
                         'col': col_letter,
                         'difficult': task_diff if task_diff != 0 else 1,
                     }
-        logger.debug('Анализ столбцов проведен')
+        print(f'{C.GREEN}Анализ столбцов проведен{C.RESET}')
 
     def set_values(self):
-        logger.debug('Внесение данных...')
+        print('Внесение данных...')
         if not os.path.exists('data/users_order.json'):
             raise FileNotFoundError('Файл users_order.json не найден')
 
@@ -151,8 +151,9 @@ class ExcelOrder:
 
                     difficult = None
                     if self.table_columns.homeworks.get(hw_num) is None:
-                        logger.warning(
-                            f'Столбец "{hw_num}" не найден в таблице'
+                        print(
+                            f'{C.YELLOW}Столбец "{hw_num}" не найден в '
+                            f'таблице{C.RESET}'
                         )
                         continue
                     if hasattr(self.table_columns.homeworks[hw_num], key):
@@ -171,8 +172,9 @@ class ExcelOrder:
                             int(key)
                         ]['difficult']
                     else:
-                        logger.warning(
-                            f'Столбец "{key}" не найден. ДЗ: {hw_num}'
+                        print(
+                            f'{C.YELLOW}Столбец "{key}" не найден. '
+                            f'ДЗ: {hw_num}{C.RESET}'
                         )
                         continue
 
@@ -246,7 +248,7 @@ class ExcelOrder:
                                 cell.fill = colors.green
 
             self._wb.save(self.path)
-        logger.debug('Внесение данных завершено')
+        print(f'{C.GREEN}Внесение данных завершено{C.RESET}')
 
     def close(self):
         self._wb.close()
