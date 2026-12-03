@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from environs import Env
 from openpyxl import load_workbook
+from tabulate import tabulate
 
 from core.enums import C
 from core.models import MemberModel, UserOrderModel
@@ -79,13 +80,23 @@ class Order:
         finally:
             wb.close()
 
+    @staticmethod
+    def _fmt_jobs(success, total):
+        if total == 0:
+            return '—'
+        return f'{"✓" if success == total else "✗"} {success}/{total}'
+
     def _analyze_homeworks(self, hw_projects, user_order):
         task_pattern = re.compile(r'[(\d+)]')
-
         hw_deadlines = self._get_deadlines()
-
+        rows = []
         for p in hw_projects:
             try:
+                hw_lint = '-'
+                deadline = '-'
+                tests_total = tests_success = 0
+                opt_tests_total = opt_tests_success = 0
+
                 project_name = p.name.lower().split()[-1]
                 user_order.homeworks[project_name] = {  # noqa
                     't': None,
@@ -93,7 +104,7 @@ class Order:
                     'mr': None,
                 }
 
-                print(f'Анализ {p.name}...')
+                # print(f'Анализ {p.name}...')
 
                 mrs = self._gitlab_client.get_project_mr(p)
                 latest_mr = None
@@ -103,16 +114,16 @@ class Order:
                 pipelines = self._gitlab_client.get_project_pipelines(p)
                 mr_pipeline = None
                 if latest_mr:
-                    for p in pipelines:
-                        if p.sha == latest_mr.sha:
-                            mr_pipeline = p
+                    for pipeline in pipelines:
+                        if pipeline.sha == latest_mr.sha:
+                            mr_pipeline = pipeline
                             break
 
-                print(f'  MR | {latest_mr.state if latest_mr else None}')
-                print(
-                    f'  Pipeline | '
-                    f'{mr_pipeline.status if mr_pipeline else None}'
-                )
+                # print(f'  MR | {latest_mr.state if latest_mr else None}')
+                # print(
+                #     f'  Pipeline | '
+                #     f'{mr_pipeline.status if mr_pipeline else None}'
+                # )
 
                 if latest_mr:
                     user_order.homeworks[project_name]['mr'] = latest_mr.state
@@ -134,6 +145,15 @@ class Order:
                                 user_order.homeworks[project_name][
                                     task_number
                                 ] = filtered_job.status
+
+                                if 'optional' in filtered_job.name:
+                                    opt_tests_total += 1
+                                    if filtered_job.status == 'success':
+                                        opt_tests_success += 1
+                                else:
+                                    tests_total += 1
+                                    if filtered_job.status == 'success':
+                                        tests_success += 1
                             else:
                                 print(
                                     f'{C.YELLOW}Номер дз не распознан: '
@@ -143,7 +163,10 @@ class Order:
                             user_order.homeworks[project_name]['lint'] = (
                                 filtered_job.status
                             )
-                        print(f'  {filtered_job.name}: {filtered_job.status}')
+                            hw_lint = filtered_job.status
+                        # print(
+                        #     f'  {filtered_job.name}: {filtered_job.status}'
+                        # )
 
                 if (
                     latest_mr
@@ -160,16 +183,36 @@ class Order:
                             tzinfo=timezone.utc
                         ):
                             user_order.homeworks[project_name]['t'] = 1
+                            deadline = '✓'
                         else:
                             user_order.homeworks[project_name]['t'] = 0
-                        print(
-                            f'  deadline: '
-                            f'{user_order.homeworks[project_name]["t"]}'
-                        )
+                            deadline = '✗'
+                        # print(
+                        #     f'  deadline: '
+                        #     f'{user_order.homeworks[project_name]["t"]}'
+                        # )
+
+                rows.append([
+                    p.name,
+                    latest_mr.state if latest_mr else '—',
+                    mr_pipeline.status if mr_pipeline else '—',
+                    hw_lint,
+                    self._fmt_jobs(tests_success, tests_total),
+                    self._fmt_jobs(opt_tests_success, opt_tests_total),
+                    deadline,
+                ])
+                raise Exception('Тестовая ошибка')
 
             except Exception as e:
                 user_order.error_msg = str(e)
                 print(f'{C.RED}{e}{C.RESET}')
+                with open('errors.txt', 'a+', encoding='utf-8') as f:
+                    f.write(f'{str(e)}\n')
+
+        headers = ['Проект', 'MR', 'Pipeline', 'Lint', 'Tests', 'Optional',
+                   'Дедлайн']
+        print(tabulate(rows, headers=headers, tablefmt='rounded_outline',
+                       stralign='left'))
 
     def create_excel_order(self):
         env = Env()

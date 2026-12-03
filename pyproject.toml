@@ -9,6 +9,7 @@ dependencies = [
     "pyinstaller>=6.21.0",
     "python-gitlab>=8.4.0",
     "ruff>=0.15.16",
+    "tabulate>=0.10.0",
 ]
 
 [tool.ruff]
