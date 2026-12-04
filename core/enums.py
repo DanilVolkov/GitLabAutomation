@@ -41,5 +41,4 @@ class C(StrEnum):
     BLACK = Fore.BLACK
     # Стили
     BOLD = Style.BRIGHT
-    DIM = Style.DIM
     RESET = Style.RESET_ALL

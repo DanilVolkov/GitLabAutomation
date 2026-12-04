@@ -675,6 +675,7 @@ class ConsoleManager:
         if group_id == 0:
             return
 
+        print('Получение группы...')
         group = self._user_service.get_group(group_id)
         if group.error_msg:
             print(
@@ -715,12 +716,12 @@ class ConsoleManager:
                     f'({group.id}) {word2} с ID={project.id} произошла ошибка:'
                     f' {project.error_msg}{C.RESET}'
                 )
-            else:
-                print(
-                    f"{C.GREEN}Группа '{group.full_path}' "
-                    f'c ID={group.id} {word3} {word2} c ID={project.id}'
-                    f'{C.RESET}'
-                )
+            # else:
+            #     print(
+            #         f"{C.GREEN}Группа '{group.full_path}' "
+            #         f'c ID={group.id} {word3} {word2} c ID={project.id}'
+            #         f'{C.RESET}'
+            #     )
 
     def add_group_in_projects(self):
         self._user_service.state = UserState.PROJECTS
@@ -814,12 +815,6 @@ class ConsoleManager:
                     f'{C.RED}При форке проекта с ID={project_id} для '
                     f'пользователя с ID={user_id} произошла ошибка: '
                     f'{project.error_msg}{C.RESET}'
-                )
-            else:
-                print(
-                    f'{C.GREEN}Сделан форк проекта с ID={project.id} '
-                    f'для пользователя с ID={user_id}. ID нового проекта: '
-                    f'{project.id}{C.RESET}'
                 )
         print('\nСкопировать новые проекты? (1 - да, 0 - нет):')
         choice = int(input('> '))

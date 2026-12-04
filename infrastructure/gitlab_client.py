@@ -556,11 +556,16 @@ class GitLabClient:
                 time.sleep(0.2)
                 forked_project.refresh()
             print(
-                f"Сделан форк проекта '{project.name_with_namespace}' "
-                f'с ID={project_id} для '
-                f'пользователя c ID={user_id}. ID нового проекта: '
-                f'{forked_project.id}'
+                f'Форк: {project.name_with_namespace}: ID={project_id} -> '
+                f'User: ID={user_id}, '
+                f'fork_id={C.BOLD}{forked_project.id}{C.RESET}'
             )
+            # print(
+            #     f"Сделан форк проекта '{project.name_with_namespace}' "
+            #     f'с ID={project_id} для '
+            #     f'пользователя c ID={user_id}. ID нового проекта: '
+            #     f'{forked_project.id}'
+            # )
             return forked_project
         except GitlabError as e:
             print(
@@ -598,7 +603,7 @@ class GitLabClient:
                 'ref': 'main',
             })
             print(
-                f'Произведена настройка проекта {project.name_with_namespace}'
+                f'Настройка {project.name_with_namespace} ✓'
             )
         except GitlabError as e:
             print(
