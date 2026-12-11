@@ -39,6 +39,7 @@ class C(StrEnum):
     CYAN = Fore.CYAN
     WHITE = Fore.WHITE
     BLACK = Fore.BLACK
+    GREY = Fore.LIGHTBLACK_EX
     # Стили
     BOLD = Style.BRIGHT
     RESET = Style.RESET_ALL

@@ -92,8 +92,8 @@ class Order:
         rows = []
         for p in hw_projects:
             try:
-                hw_lint = '-'
-                deadline = '-'
+                hw_lint = '—'
+                deadline = '—'
                 tests_total = tests_success = 0
                 opt_tests_total = opt_tests_success = 0
 
@@ -202,6 +202,8 @@ class Order:
                     deadline,
                 ])
 
+                print(f'{C.GREY}[{p.name.split()[-1]}]{C.RESET}', end=' ')
+
             except Exception as e:
                 user_order.error_msg = str(e)
                 print(f'{C.RED}{e}{C.RESET}')
@@ -210,8 +212,13 @@ class Order:
 
         headers = ['Проект', 'MR', 'Pipeline', 'Lint', 'Tests', 'Optional',
                    'Дедлайн']
-        print(tabulate(rows, headers=headers, tablefmt='rounded_outline',
-                       stralign='left'))
+
+        print('\n' + tabulate(
+            rows,
+            headers=headers,
+            tablefmt='rounded_outline',
+            stralign='left'
+        ))
 
     def create_excel_order(self):
         env = Env()
@@ -277,9 +284,9 @@ class Order:
                     f'{C.GREEN}Получено {len(projects)} проектов. '
                     f'Из них {len(hw_projects)} дз{C.RESET}'
                 )
+                print('Анализ дз...')
 
                 self._analyze_homeworks(hw_projects, user_order)
-
                 results.append(user_order)
 
                 with open('data/users_order.json', 'w', encoding='utf-8') as f:
