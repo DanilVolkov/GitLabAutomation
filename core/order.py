@@ -201,7 +201,6 @@ class Order:
                     self._fmt_jobs(opt_tests_success, opt_tests_total),
                     deadline,
                 ])
-                raise Exception('Тестовая ошибка')
 
             except Exception as e:
                 user_order.error_msg = str(e)
