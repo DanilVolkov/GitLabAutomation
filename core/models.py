@@ -5,17 +5,6 @@ from openpyxl.styles import PatternFill
 
 
 @dataclass
-class ColorModel:
-    no: str = '</>'
-    blue: str = '<blue>'
-    green: str = '<green>'
-    yellow: str = '<yellow>'
-    grey: str = '<fg #808080>'
-    red: str = '<red>'
-    bold: str = '<bold>'
-
-
-@dataclass
 class BaseModel:
     id: int
     error_msg: str | None = None
@@ -71,13 +60,6 @@ class ProjectModel(BaseModel):
     forked_from_project: ProjectModel | None = None
     members: list[MemberModel] = None
     groups: list[ProjectGroupModel] = None
-
-
-# @dataclass
-# class ProjectStructureModel:
-#     project: ProjectModel
-#     members: list[MemberModel]
-#     groups: list[ProjectGroupModel]
 
 
 @dataclass

@@ -5,9 +5,10 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 
 from environs import Env
-from loguru import logger
 from openpyxl import load_workbook
+from tabulate import tabulate
 
+from core.enums import C
 from core.models import MemberModel, UserOrderModel
 from graphics.excel_order import ExcelOrder
 from infrastructure.gitlab_client import GitLabClient
@@ -49,7 +50,7 @@ class Order:
 
             return students_mapping
         except Exception as e:
-            logger.error(e)
+            print(f'{C.RED}{e}{C.RESET}')
         finally:
             wb.close()
 
@@ -75,17 +76,27 @@ class Order:
 
             return deadline_mapping
         except Exception as e:
-            logger.error(e)
+            print(f'{C.RED}{e}{C.RESET}')
         finally:
             wb.close()
 
+    @staticmethod
+    def _fmt_jobs(success, total):
+        if total == 0:
+            return '—'
+        return f'{"✓" if success == total else "✗"} {success}/{total}'
+
     def _analyze_homeworks(self, hw_projects, user_order):
         task_pattern = re.compile(r'[(\d+)]')
-
         hw_deadlines = self._get_deadlines()
-
+        rows = []
         for p in hw_projects:
             try:
+                hw_lint = '—'
+                deadline = '—'
+                tests_total = tests_success = 0
+                opt_tests_total = opt_tests_success = 0
+
                 project_name = p.name.lower().split()[-1]
                 user_order.homeworks[project_name] = {  # noqa
                     't': None,
@@ -93,7 +104,7 @@ class Order:
                     'mr': None,
                 }
 
-                logger.debug(f'Анализ "{p.name}"...')
+                # print(f'Анализ {p.name}...')
 
                 mrs = self._gitlab_client.get_project_mr(p)
                 latest_mr = None
@@ -103,18 +114,16 @@ class Order:
                 pipelines = self._gitlab_client.get_project_pipelines(p)
                 mr_pipeline = None
                 if latest_mr:
-                    for p in pipelines:
-                        if p.sha == latest_mr.sha:
-                            mr_pipeline = p
+                    for pipeline in pipelines:
+                        if pipeline.sha == latest_mr.sha:
+                            mr_pipeline = pipeline
                             break
 
-                logger.debug(
-                    f'  MR | {latest_mr.state if latest_mr else None}'
-                )
-                logger.debug(
-                    f'  Pipeline | '
-                    f'{mr_pipeline.status if mr_pipeline else None}'
-                )
+                # print(f'  MR | {latest_mr.state if latest_mr else None}')
+                # print(
+                #     f'  Pipeline | '
+                #     f'{mr_pipeline.status if mr_pipeline else None}'
+                # )
 
                 if latest_mr:
                     user_order.homeworks[project_name]['mr'] = latest_mr.state
@@ -136,18 +145,28 @@ class Order:
                                 user_order.homeworks[project_name][
                                     task_number
                                 ] = filtered_job.status
+
+                                if 'optional' in filtered_job.name:
+                                    opt_tests_total += 1
+                                    if filtered_job.status == 'success':
+                                        opt_tests_success += 1
+                                else:
+                                    tests_total += 1
+                                    if filtered_job.status == 'success':
+                                        tests_success += 1
                             else:
-                                logger.warning(
-                                    f'Номер дз не распознан: '
-                                    f'{filtered_job.name}'
+                                print(
+                                    f'{C.YELLOW}Номер дз не распознан: '
+                                    f'{filtered_job.name}{C.RESET}'
                                 )
                         if 'lint' in filtered_job.name:
                             user_order.homeworks[project_name]['lint'] = (
                                 filtered_job.status
                             )
-                        logger.debug(
-                            f'  {filtered_job.name}: {filtered_job.status}'
-                        )
+                            hw_lint = filtered_job.status
+                        # print(
+                        #     f'  {filtered_job.name}: {filtered_job.status}'
+                        # )
 
                 if (
                     latest_mr
@@ -164,16 +183,42 @@ class Order:
                             tzinfo=timezone.utc
                         ):
                             user_order.homeworks[project_name]['t'] = 1
+                            deadline = '✓'
                         else:
                             user_order.homeworks[project_name]['t'] = 0
-                        logger.debug(
-                            f'  deadline: '
-                            f'{user_order.homeworks[project_name]["t"]}'
-                        )
+                            deadline = '✗'
+                        # print(
+                        #     f'  deadline: '
+                        #     f'{user_order.homeworks[project_name]["t"]}'
+                        # )
+
+                rows.append([
+                    p.name,
+                    latest_mr.state if latest_mr else '—',
+                    mr_pipeline.status if mr_pipeline else '—',
+                    hw_lint,
+                    self._fmt_jobs(tests_success, tests_total),
+                    self._fmt_jobs(opt_tests_success, opt_tests_total),
+                    deadline,
+                ])
+
+                print(f'{C.GREY}[{p.name.split()[-1]}]{C.RESET}', end=' ')
 
             except Exception as e:
                 user_order.error_msg = str(e)
-                logger.error(str(e))
+                print(f'{C.RED}{e}{C.RESET}')
+                with open('errors.txt', 'a+', encoding='utf-8') as f:
+                    f.write(f'{str(e)}\n')
+
+        headers = ['Проект', 'MR', 'Pipeline', 'Lint', 'Tests', 'Optional',
+                   'Дедлайн']
+
+        print('\n' + tabulate(
+            rows,
+            headers=headers,
+            tablefmt='rounded_outline',
+            stralign='left'
+        ))
 
     def create_excel_order(self):
         env = Env()
@@ -189,20 +234,19 @@ class Order:
         group = self._gitlab_client.get_group(group_id)
         members = self._gitlab_client.get_group_members(group)
         members = list(filter(lambda m: m.id not in self._admin_ids, members))
-        logger.debug(f'Кол-во полученных студентов в группе: {len(members)}')
+        print(f'Кол-во полученных студентов в группе: {len(members)}')
         students_mapping = self._get_data_students()
-        logger.debug(
-            f'Кол-во полученных студентов из файла: {len(students_mapping)}'
-        )
+        print(f'Кол-во полученных студентов из файла: {len(students_mapping)}')
 
         gitlab_usernames = {member.username for member in members}
         mapping_usernames = set(students_mapping.keys())
 
         if len(gitlab_usernames) != len(mapping_usernames):
             diff = gitlab_usernames ^ mapping_usernames
-            logger.warning(
-                'Обнаружено несовпадение студентов между файлом и группой:\n'
-                f'{"\n".join(diff)}'
+            print(
+                f'{C.YELLOW}Обнаружено несовпадение студентов между '
+                'файлом и группой:\n'
+                f'{"\n".join(diff)}{C.RESET}'
             )
 
         filter_members = list(
@@ -229,22 +273,20 @@ class Order:
                 homeworks={},
             )
             try:
-                logger.debug(
-                    f'Получение проектов пользователя {user.username}...'
-                )
+                print(f'Получение проектов пользователя {user.username}...')
                 projects = self._gitlab_client.get_user_projects(
                     user, all_obj=True
                 )
                 hw_projects = list(
                     filter(lambda p: project_pattern.match(p.name), projects)
                 )
-                logger.debug(
-                    f'Получено {len(projects)} проектов. '
-                    f'Из них {len(hw_projects)} дз'
+                print(
+                    f'{C.GREEN}Получено {len(projects)} проектов. '
+                    f'Из них {len(hw_projects)} дз{C.RESET}'
                 )
+                print('Анализ дз...')
 
                 self._analyze_homeworks(hw_projects, user_order)
-
                 results.append(user_order)
 
                 with open('data/users_order.json', 'w', encoding='utf-8') as f:
@@ -256,4 +298,4 @@ class Order:
                     )
 
             except Exception as e:
-                logger.error(str(e))
+                print(f'{C.RED}{e}{C.RESET}')

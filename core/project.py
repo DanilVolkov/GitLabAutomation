@@ -1,5 +1,3 @@
-from loguru import logger
-
 from core.error_msg import ErrorMessage
 from core.models import MemberModel, ProjectGroupModel, ProjectModel
 from infrastructure.gitlab_client import GitLabClient
@@ -101,7 +99,7 @@ class Project:
         """
         results = []
         projects = self._gitlab_client.get_projects()
-        logger.debug(f'Получены проекты в кол-ве {len(projects)}')
+        print(f'Получены проекты в кол-ве {len(projects)}')
         for p in projects:
             project_members = self._get_project_members(p)
             p.members = project_members['members']
